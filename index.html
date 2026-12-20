@@ -1,0 +1,2100 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuantPulse | کوانت پەڵس — ناوەندی شیکاری تەکنیکی و سیگناڵی کریپتۆ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            kurdish: ['Vazirmatn', 'Noto Sans Arabic', 'Inter', 'sans-serif'],
+            english: ['Inter', 'Vazirmatn', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#090d16',
+            panel: '#111827',
+            panelLight: '#1a2336',
+            borderSubtle: '#1f2d47',
+            bull: '#10b981',
+            bear: '#f43f5e',
+            neutral: '#f59e0b',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html[lang="ckb"] body {
+      font-family: 'Vazirmatn', 'Noto Sans Arabic', 'Inter', sans-serif;
+    }
+    html[lang="en"] body {
+      font-family: 'Inter', 'Vazirmatn', sans-serif;
+    }
+    body {
+      background-color: #090d16;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+    /* Strict LTR isolation for numbers, prices, percentages, and tickers in RTL mode */
+    .num-ltr {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-variant-numeric: tabular-nums;
+      display: inline-block;
+    }
+    /* Custom dark scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #1f2d47; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    /* Range slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1f2d47;
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+      direction: ltr;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #090d16;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .pulse-dot { animation: pulseDot 1.8s infinite ease-in-out; }
+
+    #chart-wrapper {
+      position: relative;
+      width: 100%;
+      height: 430px;
+      touch-action: none;
+      direction: ltr;
+    }
+    @media (max-width: 640px) {
+      #chart-wrapper { height: 340px; }
+    }
+    #candle-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed bottom-5 inset-x-5 sm:inset-x-auto sm:end-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-obsidian/90 backdrop-blur-md border-b border-borderSubtle">
+    <div class="max-w-[1620px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 to-sky-500/20 border border-emerald-500/40 flex items-center justify-center shadow-lg shadow-emerald-500/10 shrink-0">
+          <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white flex items-center gap-2 flex-wrap">
+            <span>QuantPulse | کوانت پەڵس</span>
+            <span class="num-ltr text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30">PRO v3.0</span>
+          </h1>
+          <p id="brand-subtitle" class="text-[11px] sm:text-xs text-slate-400">ناوەندی شیکاری تەکنیکی و سیگناڵی کریپتۆ</p>
+        </div>
+      </div>
+
+      <!-- Controls: Language Toggle, Feed Status, Auto-Refresh -->
+      <div class="flex items-center flex-wrap gap-2">
+        <!-- Prominent Bilingual Toggle -->
+        <div class="flex items-center bg-panel p-1 rounded-xl border border-borderSubtle shadow-inner">
+          <button id="lang-btn-ckb" onclick="setLanguage('ckb')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-500 text-obsidian transition">
+            کوردی سۆرانی
+          </button>
+          <button id="lang-btn-en" onclick="setLanguage('en')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">
+            English
+          </button>
+        </div>
+
+        <!-- Live / Demo Status Badge -->
+        <div id="feed-status-badge" class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
+          <span id="feed-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+          <span id="feed-status-text">پەیوەندی دەبەسترێت...</span>
+        </div>
+
+        <!-- Retry Live Button -->
+        <button id="retry-live-btn" onclick="fetchMarketData(true)" class="hidden px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-semibold transition">
+          هەوڵدانەوە بۆ زیندوو
+        </button>
+
+        <!-- Auto-Refresh Toggle -->
+        <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-panel border border-borderSubtle cursor-pointer select-none text-xs text-slate-300 hover:border-slate-600 transition">
+          <input type="checkbox" id="auto-refresh-toggle" checked class="accent-emerald-500 w-3.5 h-3.5 rounded cursor-pointer" />
+          <span id="lbl-autorefresh" class="hidden sm:inline">نوێکردنەوەی خۆکار</span>
+          <span id="countdown-badge" class="num-ltr font-mono text-[11px] text-sky-400 font-semibold">30s</span>
+        </label>
+
+        <!-- Manual Refresh -->
+        <button id="manual-refresh-btn" onclick="fetchMarketData(true)" class="p-2 rounded-xl bg-panel hover:bg-panelLight border border-borderSubtle text-slate-300 hover:text-white transition active:scale-95">
+          <svg id="refresh-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1620px] w-full mx-auto px-3 sm:px-6 py-4 space-y-4">
+
+    <!-- Market Selector & Live Ticker Strip -->
+    <section class="bg-panel border border-borderSubtle rounded-2xl p-3 sm:p-4 shadow-xl shadow-black/25 space-y-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Quick Coin Pills + Search -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div id="coin-buttons" class="flex flex-wrap items-center gap-1.5"></div>
+          <form id="custom-pair-form" class="flex items-center">
+            <input
+              type="text"
+              id="custom-pair-input"
+              placeholder="دراوێک بنووسە (SUI, PEPE)"
+              class="w-40 sm:w-44 px-2.5 py-1.5 text-xs bg-obsidian border border-borderSubtle rounded-s-xl text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            />
+            <button type="submit" id="btn-load-pair" class="px-3 py-1.5 text-xs font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-s-0 border-sky-500/40 rounded-e-xl transition">
+              بارکردن
+            </button>
+          </form>
+        </div>
+
+        <!-- Timeframe Selector -->
+        <div class="flex items-center gap-2 self-start lg:self-auto">
+          <span id="lbl-timeframe" class="text-xs text-slate-400 font-semibold">ماوەی کات:</span>
+          <div id="timeframe-buttons" class="flex items-center bg-obsidian p-1 rounded-xl border border-borderSubtle"></div>
+        </div>
+      </div>
+
+      <!-- Ticker Stats Row -->
+      <div class="pt-3 border-t border-borderSubtle/70 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-center">
+        <div class="col-span-2 sm:col-span-1 lg:col-span-2">
+          <div class="flex items-center gap-2">
+            <span id="active-pair-label" class="num-ltr font-mono font-bold text-white text-sm">BTC/USDT</span>
+            <span id="active-tf-label" class="num-ltr px-1.5 py-0.5 rounded bg-panelLight text-[10px] font-mono text-sky-400">1H</span>
+          </div>
+          <div class="flex items-baseline gap-2.5 mt-1 flex-wrap">
+            <span id="live-price" class="num-ltr text-2xl sm:text-3xl font-mono font-bold text-white tracking-tight">--</span>
+            <span id="live-change-pct" class="num-ltr text-xs sm:text-sm font-mono font-semibold px-2 py-0.5 rounded-lg">--</span>
+          </div>
+        </div>
+
+        <div class="bg-obsidian/65 rounded-xl px-3 py-2 border border-borderSubtle/60">
+          <div id="lbl-high24" class="text-[11px] text-slate-400">بەرزترین (٢٤ کاتژمێر)</div>
+          <div id="stat-high" class="num-ltr text-xs sm:text-sm font-mono font-semibold text-slate-100 mt-0.5">--</div>
+        </div>
+
+        <div class="bg-obsidian/65 rounded-xl px-3 py-2 border border-borderSubtle/60">
+          <div id="lbl-low24" class="text-[11px] text-slate-400">نزمترین (٢٤ کاتژمێر)</div>
+          <div id="stat-low" class="num-ltr text-xs sm:text-sm font-mono font-semibold text-slate-100 mt-0.5">--</div>
+        </div>
+
+        <div class="bg-obsidian/65 rounded-xl px-3 py-2 border border-borderSubtle/60">
+          <div id="lbl-vol24" class="text-[11px] text-slate-400">قەبارەی بازرگانی (٢٤س)</div>
+          <div id="stat-vol" class="num-ltr text-xs sm:text-sm font-mono font-semibold text-slate-100 mt-0.5">--</div>
+        </div>
+
+        <div class="bg-obsidian/65 rounded-xl px-3 py-2 border border-borderSubtle/60">
+          <div id="lbl-atr" class="text-[11px] text-slate-400">ڕادەی جووڵەی نرخ ATR</div>
+          <div id="stat-atr" class="num-ltr text-xs sm:text-sm font-mono font-semibold text-sky-300 mt-0.5">--</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 12-Column Grid -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+
+      <!-- MAIN COLUMN (8 cols): Chart + Intelligence Tabs -->
+      <div class="xl:col-span-8 space-y-4">
+
+        <!-- Interactive Candlestick Chart -->
+        <section class="bg-panel border border-borderSubtle rounded-2xl p-3 sm:p-4 shadow-xl shadow-black/25">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span id="lbl-chart-title" class="font-bold text-slate-200 me-1">چارتی مۆمەکان</span>
+              <button id="toggle-ema" onclick="toggleOverlay('ema')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40 transition">EMA 20/50</button>
+              <button id="toggle-bb" onclick="toggleOverlay('bb')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-obsidian text-slate-400 border border-borderSubtle hover:text-slate-200 transition">بۆڵینجەر</button>
+              <button id="toggle-sr" onclick="toggleOverlay('sr')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/40 transition">پاڵپشتی و بەرگری</button>
+              <button id="toggle-levels" onclick="toggleOverlay('levels')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">ئاستی مامەڵە</button>
+            </div>
+
+            <!-- Sub-Panel Switch -->
+            <div class="flex items-center bg-obsidian p-0.5 rounded-xl border border-borderSubtle text-[11px]">
+              <button id="sub-vol-btn" onclick="setSubPanel('volume')" class="px-2.5 py-1 rounded-lg bg-panelLight text-white font-semibold transition">قەبارە</button>
+              <button id="sub-rsi-btn" onclick="setSubPanel('rsi')" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200 font-semibold transition">RSI (14)</button>
+            </div>
+          </div>
+
+          <!-- Hover OHLCV HUD -->
+          <div id="chart-hover-bar" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400 mb-2 min-h-[22px]"></div>
+
+          <!-- Responsive Canvas -->
+          <div id="chart-wrapper" class="rounded-xl bg-obsidian/90 border border-borderSubtle/80 overflow-hidden">
+            <canvas id="candle-canvas"></canvas>
+          </div>
+        </section>
+
+        <!-- Tabbed Intelligence Panel -->
+        <section class="bg-panel border border-borderSubtle rounded-2xl shadow-xl shadow-black/25 overflow-hidden">
+          <!-- Tab Buttons -->
+          <div class="flex items-center border-b border-borderSubtle bg-obsidian/50 px-2 sm:px-4 pt-2 gap-1 overflow-x-auto">
+            <button onclick="switchTab('indicators')" id="tab-btn-indicators" class="px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-sky-400 text-sky-300 whitespace-nowrap transition">
+              نیشاندەرە تەکنیکییەکان
+            </button>
+            <button onclick="switchTab('ai')" id="tab-btn-ai" class="px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition flex items-center gap-1.5">
+              <span id="lbl-tab-ai">شیکارکەری زیرەکی دەستکرد Gemini AI</span>
+              <span class="num-ltr text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">AI</span>
+            </button>
+            <button onclick="switchTab('telegram')" id="tab-btn-telegram" class="px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition">
+              پردی سیگناڵی بۆتی تێلیگرام
+            </button>
+            <button onclick="switchTab('botcode')" id="tab-btn-botcode" class="px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition">
+              کۆدی بۆتی پایتۆن (٢٤/٧)
+            </button>
+          </div>
+
+          <!-- TAB 1: Indicator Breakdown -->
+          <div id="tab-panel-indicators" class="p-3 sm:p-5">
+            <div class="overflow-x-auto">
+              <table class="w-full text-start border-collapse">
+                <thead>
+                  <tr class="border-b border-borderSubtle text-[11px] text-slate-400">
+                    <th id="th-ind" class="py-2.5 px-3 text-start">نیشاندەر</th>
+                    <th id="th-val" class="py-2.5 px-3 text-start">بەها</th>
+                    <th id="th-interp" class="py-2.5 px-3 text-start">شیکردنەوە</th>
+                    <th id="th-sig" class="py-2.5 px-3 text-end">سیگناڵ</th>
+                  </tr>
+                </thead>
+                <tbody id="indicator-table-body" class="divide-y divide-borderSubtle/50 text-xs sm:text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB 2: Gemini AI Strategy Analyst -->
+          <div id="tab-panel-ai" class="hidden p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-obsidian/70 p-4 rounded-xl border border-borderSubtle">
+              <div>
+                <h3 id="ai-card-title" class="text-sm font-bold text-white">شیکارکەری زیرەکی دەستکرد Gemini AI</h3>
+                <p id="ai-card-desc" class="text-xs text-slate-400 mt-1">
+                  داتای زیندوو، EMA، RSI، MACD، بۆڵینجەر و ئاستەکانی پاڵپشتی و بەرگری کۆدەکاتەوە و پلانێکی وردی مامەڵەت پێدەدات بە کوردی سۆرانی.
+                </p>
+              </div>
+              <button id="generate-ai-btn" onclick="generateAIAnalysis()" class="shrink-0 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white text-xs sm:text-sm font-bold shadow-lg shadow-sky-500/20 transition active:scale-95 flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                <span id="btn-ai-text">دەستپێکردنی شیکاری AI</span>
+              </button>
+            </div>
+
+            <div id="ai-output-container" class="bg-obsidian/50 border border-borderSubtle rounded-xl p-4 sm:p-5 min-h-[190px] text-xs sm:text-sm text-slate-300 leading-relaxed"></div>
+          </div>
+
+          <!-- TAB 3: Telegram Bot Signal Bridge -->
+          <div id="tab-panel-telegram" class="hidden p-4 sm:p-5 space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <!-- Signal Preview -->
+              <div class="space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span id="lbl-tg-preview" class="text-xs font-bold text-slate-300">پێشبینینی سیگناڵی تێلیگرام</span>
+                  <div class="flex items-center gap-1.5">
+                    <!-- Signal Language Selector -->
+                    <select id="tg-lang-select" onchange="updateTelegramPreview()" class="px-2.5 py-1 rounded-lg bg-obsidian border border-borderSubtle text-xs text-sky-300 focus:outline-none focus:border-sky-500">
+                      <option value="ckb">کوردی سۆرانی</option>
+                      <option value="en">English</option>
+                      <option value="both">دوو زمانە (کوردی + EN)</option>
+                    </select>
+                    <button onclick="copyTelegramSignal()" id="btn-copy-tg" class="px-3 py-1 rounded-lg bg-panelLight hover:bg-slate-700 border border-borderSubtle text-xs font-semibold text-sky-300 transition">
+                      کۆپیکردن
+                    </button>
+                  </div>
+                </div>
+                <pre id="telegram-preview" class="bg-obsidian border border-borderSubtle rounded-xl p-4 text-xs text-slate-200 whitespace-pre-wrap leading-relaxed overflow-x-auto"></pre>
+              </div>
+
+              <!-- Direct Telegram Bot Sender -->
+              <div class="bg-obsidian/70 border border-borderSubtle rounded-xl p-4 space-y-3 flex flex-col justify-between">
+                <div class="space-y-3">
+                  <div>
+                    <h4 id="lbl-tg-send-title" class="text-sm font-bold text-white">ناردنی ڕاستەوخۆ بۆ بۆتی تێلیگرام</h4>
+                    <p id="lbl-tg-send-desc" class="text-[11px] text-slate-400 mt-0.5">
+                      سیگناڵەکە ڕاستەوخۆ بنێرە بۆ کەناڵ، گرووپ یان چاتی تایبەتی تێلیگرامەکەت لە ڕێگەی Telegram Bot API.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label id="lbl-tg-token" class="block text-[11px] font-semibold text-slate-400 mb-1">تۆکنی بۆتی تێلیگرام (لە @BotFather)</label>
+                    <input type="password" id="tg-bot-token" dir="ltr" placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ" class="w-full px-3 py-2 rounded-xl bg-panel border border-borderSubtle text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500" />
+                  </div>
+
+                  <div>
+                    <label id="lbl-tg-chatid" class="block text-[11px] font-semibold text-slate-400 mb-1">ئایدی چات یان کەناڵ (بۆ نموونە -1001234567890)</label>
+                    <input type="text" id="tg-chat-id" dir="ltr" placeholder="-1001234567890" class="w-full px-3 py-2 rounded-xl bg-panel border border-borderSubtle text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500" />
+                  </div>
+
+                  <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
+                    <input type="checkbox" id="tg-save-local" onchange="saveTelegramCreds()" class="accent-sky-500 w-3.5 h-3.5 rounded" />
+                    <span id="lbl-tg-save">هەڵگرتنی زانیارییەکان لە براوزەر (بۆ بەکارهێنانەوەی خێرا)</span>
+                  </label>
+                </div>
+
+                <button id="send-tg-btn" onclick="sendTelegramSignal()" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-obsidian font-bold text-xs sm:text-sm transition active:scale-95 flex items-center justify-center gap-2">
+                  <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                  </svg>
+                  <span id="btn-send-tg-text">ناردنی سیگناڵ بۆ تێلیگرام</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: Python 24/7 Telegram Bot Generator -->
+          <div id="tab-panel-botcode" class="hidden p-4 sm:p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 id="lbl-botcode-title" class="text-sm font-bold text-white">کۆدی ئامادەکراوی بۆتی تێلیگرام بە پایتۆن (٢٤/٧)</h3>
+                <p id="lbl-botcode-desc" class="text-xs text-slate-400 mt-0.5">
+                  پشتگیری فەرمانە کوردییەکان دەکات: <code class="num-ltr text-sky-300 font-mono">/shikar BTC</code> ، <code class="num-ltr text-sky-300 font-mono">/signal ETH</code> ، <code class="num-ltr text-sky-300 font-mono">/market</code>
+                </p>
+              </div>
+              <button onclick="copyPythonBotCode()" id="btn-copy-py" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition">
+                کۆپیکردنی کۆدی پایتۆن
+              </button>
+            </div>
+            <pre id="python-bot-code" dir="ltr" class="bg-obsidian border border-borderSubtle rounded-xl p-4 font-mono text-[11px] text-emerald-200/90 overflow-x-auto max-h-[360px] leading-relaxed"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- SIDEBAR (4 cols): Signal Verdict, Best Timing Analyzer & Risk Calculator -->
+      <div class="xl:col-span-4 space-y-4">
+
+        <!-- Composite Signal Verdict & Regime -->
+        <section class="bg-panel border border-borderSubtle rounded-2xl p-4 sm:p-5 shadow-xl shadow-black/25 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="lbl-score-title" class="text-xs font-bold text-slate-400">خاڵی کۆتایی شیکاری تەکنیکی</h2>
+            <span id="signal-verdict-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">--</span>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-baseline justify-between">
+              <span id="signal-score-num" class="num-ltr text-4xl font-mono font-bold text-white">0</span>
+              <span class="num-ltr text-xs font-mono text-slate-500">-100 — +100</span>
+            </div>
+            <div dir="ltr" class="relative h-3 w-full rounded-full bg-obsidian border border-borderSubtle overflow-hidden">
+              <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-slate-600 z-10"></div>
+              <div id="signal-score-bar" class="h-full transition-all duration-500 rounded-full" style="width: 0%; margin-left: 50%;"></div>
+            </div>
+            <div dir="ltr" class="flex justify-between text-[10px] font-semibold text-slate-500">
+              <span id="lbl-meter-sell">فرۆشتنی بەهێز</span>
+              <span id="lbl-meter-neutral">بێلایەن</span>
+              <span id="lbl-meter-buy">کڕینی بەهێز</span>
+            </div>
+          </div>
+
+          <div class="bg-obsidian/80 border border-borderSubtle rounded-xl p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span id="lbl-regime-title" class="text-[11px] text-slate-400 font-semibold">دۆخی بازاڕ</span>
+              <span id="regime-badge" class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">--</span>
+            </div>
+            <p id="regime-desc" class="text-xs text-slate-300 leading-relaxed"></p>
+          </div>
+        </section>
+
+        <!-- Best Entry Timing & Rise Window Card -->
+        <section class="bg-panel border border-borderSubtle rounded-2xl p-4 sm:p-5 shadow-xl shadow-black/25 space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="lbl-timing-title" class="text-xs font-bold text-sky-300">باشترین کاتی چوونەژوورەوە و ئەگەری بەرزبوونەوە</h2>
+            <span id="candle-close-timer" class="num-ltr px-2 py-0.5 rounded-lg bg-obsidian border border-borderSubtle text-[11px] font-mono text-amber-300">--:--</span>
+          </div>
+
+          <!-- Global Trading Session Tracker -->
+          <div class="bg-obsidian/80 border border-borderSubtle rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span id="lbl-session-title" class="text-slate-400 font-semibold">دانیشتنی چالاکی بازاڕی جیهانی</span>
+              <span id="active-session-badge" class="font-bold text-emerald-400">--</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-center text-[10px] font-semibold">
+              <div id="sess-asia" class="py-1.5 rounded-lg bg-panel border border-borderSubtle text-slate-400">ئاسیا</div>
+              <div id="sess-london" class="py-1.5 rounded-lg bg-panel border border-borderSubtle text-slate-400">لەندەن</div>
+              <div id="sess-ny" class="py-1.5 rounded-lg bg-panel border border-borderSubtle text-slate-400">نیویۆرک</div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] pt-1 border-t border-borderSubtle/60">
+              <span id="lbl-candle-close" class="text-slate-400">کاتی ماوە بۆ داخستنی مۆم:</span>
+              <span id="candle-close-text" class="num-ltr font-mono font-bold text-amber-300">--:--</span>
+            </div>
+          </div>
+
+          <!-- Actionable Breakout & Pullback Zones -->
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <div class="bg-obsidian/70 p-2.5 rounded-xl border border-emerald-500/30">
+              <div id="lbl-breakout-zone" class="text-[10px] text-emerald-400 font-semibold">ناوچەی شکاندن (Breakout)</div>
+              <div id="val-breakout-zone" class="num-ltr font-mono font-bold text-white mt-0.5">--</div>
+            </div>
+            <div class="bg-obsidian/70 p-2.5 rounded-xl border border-sky-500/30">
+              <div id="lbl-pullback-zone" class="text-[10px] text-sky-400 font-semibold">ناوچەی گەڕانەوە (Pullback)</div>
+              <div id="val-pullback-zone" class="num-ltr font-mono font-bold text-white mt-0.5">--</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Position Sizing & Risk Management Calculator -->
+        <section class="bg-panel border border-borderSubtle rounded-2xl p-4 sm:p-5 shadow-xl shadow-black/25 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="lbl-risk-title" class="text-xs font-bold text-slate-400">حاسیبەی سەرمایە و بەڕێوەبردنی مەترسی</h2>
+            <!-- Direction Toggle -->
+            <div class="flex items-center bg-obsidian p-0.5 rounded-lg border border-borderSubtle text-[11px] font-bold">
+              <button id="dir-btn-long" onclick="setManualDirection('LONG')" class="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 transition">LONG</button>
+              <button id="dir-btn-short" onclick="setManualDirection('SHORT')" class="px-2.5 py-0.5 rounded-md text-slate-400 hover:text-rose-300 transition">SHORT</button>
+            </div>
+          </div>
+
+          <!-- Computed Trade Levels -->
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <div class="bg-obsidian/70 p-2.5 rounded-xl border border-borderSubtle/80">
+              <div id="lbl-entry" class="text-[10px] text-slate-400">نرخی چوونەژوورەوە</div>
+              <div id="lvl-entry" class="num-ltr font-mono text-sm font-bold text-white mt-0.5">--</div>
+            </div>
+            <div class="bg-obsidian/70 p-2.5 rounded-xl border border-rose-500/30">
+              <div id="lbl-sl" class="text-[10px] text-rose-400">وەستانی زیان (SL)</div>
+              <div id="lvl-sl" class="num-ltr font-mono text-sm font-bold text-rose-400 mt-0.5">--</div>
+            </div>
+            <div class="bg-obsidian/70 p-2.5 rounded-xl border border-emerald-500/30">
+              <div id="lbl-tp1" class="text-[10px] text-emerald-400">ئامانجی قازانج TP1 (1.5R)</div>
+              <div id="lvl-tp1" class="num-ltr font-mono text-sm font-bold text-emerald-400 mt-0.5">--</div>
+            </div>
+            <div class="bg-obsidian/70 p-2.5 rounded-xl border border-emerald-500/40">
+              <div id="lbl-tp2" class="text-[10px] text-emerald-300">ئامانجی قازانج TP2 (2.5R)</div>
+              <div id="lvl-tp2" class="num-ltr font-mono text-sm font-bold text-emerald-300 mt-0.5">--</div>
+            </div>
+          </div>
+
+          <!-- Interactive Risk Controls -->
+          <div class="space-y-3 pt-2 border-t border-borderSubtle/70">
+            <div>
+              <label class="flex justify-between text-xs text-slate-400 mb-1">
+                <span id="lbl-balance">سەرمایەی هەژمار (دۆلار)</span>
+                <span id="balance-display" class="num-ltr font-mono text-slate-100 font-semibold">$10,000</span>
+              </label>
+              <input type="number" id="input-balance" dir="ltr" value="10000" min="50" step="100" oninput="recalcPosition()" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-borderSubtle font-mono text-xs text-white focus:outline-none focus:border-sky-500" />
+            </div>
+
+            <div>
+              <label class="flex justify-between text-xs text-slate-400 mb-1">
+                <span id="lbl-risk-pct">ڕێژەی مەترسی بۆ هەر مامەڵەیەک</span>
+                <span id="risk-pct-display" class="num-ltr font-mono text-sky-400 font-semibold">1.50%</span>
+              </label>
+              <input type="range" id="input-risk-pct" min="0.25" max="5" step="0.25" value="1.5" oninput="recalcPosition()" class="w-full" />
+            </div>
+
+            <div>
+              <label class="flex justify-between text-xs text-slate-400 mb-1">
+                <span id="lbl-leverage">لێڤرەیج (Leverage)</span>
+                <span id="leverage-display" class="num-ltr font-mono text-amber-400 font-semibold">5x</span>
+              </label>
+              <input type="range" id="input-leverage" min="1" max="50" step="1" value="5" oninput="recalcPosition()" class="w-full" />
+            </div>
+          </div>
+
+          <!-- Position Outputs -->
+          <div class="bg-obsidian/90 border border-borderSubtle rounded-xl p-3.5 space-y-2 text-xs">
+            <div class="flex justify-between">
+              <span id="lbl-pos-usd" class="text-slate-400">قەبارەی پۆزیشن (USDT)</span>
+              <span id="out-pos-usd" class="num-ltr font-mono text-white font-bold">--</span>
+            </div>
+            <div class="flex justify-between">
+              <span id="lbl-pos-units" class="text-slate-400">بڕی دراو (Coin Qty)</span>
+              <span id="out-pos-units" class="num-ltr font-mono text-sky-300 font-semibold">--</span>
+            </div>
+            <div class="flex justify-between">
+              <span id="lbl-margin" class="text-slate-400">مارجینی پێویست</span>
+              <span id="out-margin" class="num-ltr font-mono text-slate-200">--</span>
+            </div>
+            <div class="flex justify-between">
+              <span id="lbl-liq" class="text-amber-400">نرخی خەمڵێنراوی لیکویدەیشن</span>
+              <span id="out-liq" class="num-ltr font-mono text-amber-300 font-semibold">--</span>
+            </div>
+            <div class="flex justify-between pt-1.5 border-t border-borderSubtle/60">
+              <span id="lbl-max-risk" class="text-rose-400">زۆرترین زیانی ئەگەری</span>
+              <span id="out-max-risk" class="num-ltr font-mono text-rose-400 font-bold">--</span>
+            </div>
+            <div class="flex justify-between">
+              <span id="lbl-est-profit" class="text-emerald-400">قازانجی چاوەڕوانکراو (TP1 / TP2)</span>
+              <span id="out-profit" class="num-ltr font-mono text-emerald-400 font-bold">--</span>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Disclaimer Footer -->
+  <footer class="mt-auto border-t border-borderSubtle/70 bg-obsidian/80 py-4 px-4 sm:px-6">
+    <div class="max-w-[1620px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500 text-center sm:text-start">
+      <p id="footer-disclaimer"></p>
+      <span class="num-ltr font-mono text-slate-600 shrink-0">Binance Public Market API</span>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. BILINGUAL DICTIONARY (KURDISH SORANI & ENGLISH)
+    // =========================================================================
+    const I18N = {
+      ckb: {
+        subtitle: 'ناوەندی شیکاری تەکنیکی و سیگناڵی کریپتۆ',
+        liveFeed: 'زیندوو (باینانس)',
+        demoFeed: 'داتای نموونەیی (سیمیولەیشن)',
+        retryLive: 'هەوڵدانەوە بۆ زیندوو',
+        autoRefresh: 'نوێکردنەوەی خۆکار',
+        searchPlaceholder: 'دراوێک بنووسە (SUI, PEPE)',
+        loadBtn: 'بارکردن',
+        timeframe: 'ماوەی کات:',
+        high24: 'بەرزترین (٢٤ کاتژمێر)',
+        low24: 'نزمترین (٢٤ کاتژمێر)',
+        vol24: 'قەبارەی بازرگانی (٢٤س)',
+        atr: 'ڕادەی جووڵەی نرخ ATR',
+        chartTitle: 'چارتی مۆمەکان',
+        ovBb: 'باندەکانی بۆڵینجەر',
+        ovSr: 'پاڵپشتی و بەرگری',
+        ovLevels: 'ئاستی مامەڵە',
+        subVol: 'قەبارە',
+        hoverHint: 'ماوس یان پەنجە بخەرە سەر چارتەکە بۆ بینینی وردەکاری مۆمەکان',
+        tabIndicators: 'نیشاندەرە تەکنیکییەکان',
+        tabAi: 'شیکارکەری زیرەکی دەستکرد Gemini AI',
+        tabTelegram: 'پردی سیگناڵی بۆتی تێلیگرام',
+        tabBotCode: 'کۆدی بۆتی پایتۆن (٢٤/٧)',
+        thInd: 'نیشاندەر',
+        thVal: 'بەها',
+        thInterp: 'شیکردنەوە',
+        thSig: 'سیگناڵ',
+        aiDesc: 'داتای زیندوو، EMA، RSI، MACD، بۆڵینجەر و ئاستەکانی پاڵپشتی و بەرگری کۆدەکاتەوە و پلانێکی وردی مامەڵەت پێدەدات بە کوردی سۆرانی.',
+        aiBtn: 'دەستپێکردنی شیکاری AI',
+        aiEmpty: 'کرتە لە <strong>"دەستپێکردنی شیکاری AI"</strong> بکە بۆ وەرگرتنی شیکارییەکی قووڵ و پلانێکی تەواو بۆ دراوی ',
+        aiLoading: 'خەریکی شیکارکردنی داتای بازاڕە لە ڕێگەی Gemini AI...',
+        aiErr: 'ببورە، لە ئێستادا ناتوانرێت پەیوەندی بە Gemini AI ببەسترێت. تکایە کەمێکی تر هەوڵبدەرەوە.',
+        tgPreview: 'پێشبینینی سیگناڵی تێلیگرام',
+        copyBtn: 'کۆپیکردن',
+        tgSendTitle: 'ناردنی ڕاستەوخۆ بۆ بۆتی تێلیگرام',
+        tgSendDesc: 'سیگناڵەکە ڕاستەوخۆ بنێرە بۆ کەناڵ، گرووپ یان چاتی تایبەتی تێلیگرامەکەت لە ڕێگەی Telegram Bot API.',
+        tgToken: 'تۆکنی بۆتی تێلیگرام (لە @BotFather)',
+        tgChatId: 'ئایدی چات یان کەناڵ (بۆ نموونە -1001234567890)',
+        tgSave: 'هەڵگرتنی زانیارییەکان لە براوزەر (بۆ بەکارهێنانەوەی خێرا)',
+        tgSendBtn: 'ناردنی سیگناڵ بۆ تێلیگرام',
+        botCodeTitle: 'کۆدی ئامادەکراوی بۆتی تێلیگرام بە پایتۆن (٢٤/٧)',
+        botCodeCopy: 'کۆپیکردنی کۆدی پایتۆن',
+        scoreTitle: 'خاڵی کۆتایی شیکاری تەکنیکی',
+        meterSell: 'فرۆشتنی بەهێز',
+        meterNeutral: 'بێلایەن',
+        meterBuy: 'کڕینی بەهێز',
+        regimeTitle: 'دۆخی بازاڕ',
+        timingTitle: 'باشترین کاتی چوونەژوورەوە و ئەگەری بەرزبوونەوە',
+        sessionTitle: 'دانیشتنی چالاکی بازاڕی جیهانی',
+        sessAsia: 'ئاسیا',
+        sessLondon: 'لەندەن',
+        sessNy: 'نیویۆرک',
+        sessOverlap: 'تێکەڵبوونی لەندەن و نیویۆرک (بەرزترین لیکویدیتی)',
+        candleClose: 'کاتی ماوە بۆ داخستنی مۆم:',
+        breakoutZone: 'ناوچەی شکاندن (Breakout)',
+        pullbackZone: 'ناوچەی گەڕانەوە (Pullback)',
+        riskTitle: 'حاسیبەی سەرمایە و بەڕێوەبردنی مەترسی',
+        entry: 'نرخی چوونەژوورەوە',
+        sl: 'وەستانی زیان (SL)',
+        tp1: 'ئامانجی قازانج TP1 (1.5R)',
+        tp2: 'ئامانجی قازانج TP2 (2.5R)',
+        balance: 'سەرمایەی هەژمار (دۆلار)',
+        riskPct: 'ڕێژەی مەترسی بۆ هەر مامەڵەیەک',
+        leverage: 'لێڤرەیج (Leverage)',
+        posUsd: 'قەبارەی پۆزیشن (USDT)',
+        posUnits: 'بڕی دراو (Coin Qty)',
+        margin: 'مارجینی پێویست',
+        liq: 'نرخی خەمڵێنراوی لیکویدەیشن',
+        maxRisk: 'زۆرترین زیانی ئەگەری',
+        estProfit: 'قازانجی چاوەڕوانکراو (TP1 / TP2)',
+        disclaimer: 'ئاگاداری مەترسی: هەموو نیشاندەرە تەکنیکییەکان و شیکارییەکانی زیرەکی دەستکرد تەنها بۆ مەبەستی زانیاری و فێرکارییە و گەرەنتی جووڵەی داهاتووی بازاڕ ناکەن. پێش هەر مامەڵەیەک بە وردی مەترسییەکانت بەڕێوەببە.',
+        verdicts: {
+          STRONG_BUY: 'کڕینی بەهێز',
+          BUY: 'کڕین',
+          NEUTRAL: 'ڕاگرتن / بێلایەن',
+          SELL: 'فرۆشتن',
+          STRONG_SELL: 'فرۆشتنی بەهێز'
+        },
+        regimes: {
+          BULLISH: 'ئاراستەی سەرکەوتوو (بۆڵیش)',
+          BEARISH: 'ئاراستەی دابەزین (بێریش)',
+          RANGING: 'بازاڕی ئاسۆیی (چەقین)',
+          BREAKOUT: 'تەقینەوەی نرخ و جووڵەی خێرا'
+        },
+        regimeDescs: {
+          BULLISH: 'نرخ لە سەرووی تێکڕای جووڵاوی EMA 20/50 دایە و کڕیاران کۆنترۆڵی بازاڕیان کردووە. گەڕانەوە بۆ EMA 20 دەرفەتی باشی کڕین دەڕەخسێنێت.',
+          BEARISH: 'نرخ لە ژێر تێکڕای جووڵاوی EMA 20/50 دایە و فشاری فرۆشتن زاڵە. پەلەکردن لە کڕین مەترسیدارە تا ئاستی بەرگری نەشکێنرێت.',
+          RANGING: 'نرخ لە نێوان پاڵپشتی و بەرگریدا دەخولێتەوە. چاوەڕێکردنی شکاندنی ڕوون یان گەیشتن بە لێوارەکان باشترین بڕیارە.',
+          BREAKOUT: 'باندەکانی بۆڵینجەر تەسک بوونەتەوە یان قەبارەی بازرگانی بە خێرایی بەرزبووەتەوە — ئەگەری جووڵەیەکی خێرا و بەهێز زۆرە.'
+        },
+        sigs: { BULLISH: 'بەرزبوونەوە', BEARISH: 'دابەزین', NEUTRAL: 'بێلایەن' },
+        indNames: {
+          ema: 'تێکڕای جووڵاوی EMA 20/50',
+          rsi: 'نیشاندەری هێزی ڕێژەیی RSI',
+          macd: 'ماکدی MACD (12,26,9)',
+          bb: 'باندەکانی بۆڵینجەر (20,2)',
+          vol: 'قەبارەی بازرگانی vs SMA(20)',
+          sr: 'ئاستەکانی پاڵپشتی و بەرگری'
+        },
+        indDescs: {
+          emaBull: 'نرخ لە سەرووی هەردوو EMA 20 و 50 دایە — ئاراستەی سەرکەوتوو',
+          emaBear: 'نرخ لە ژێر هەردوو EMA 20 و 50 دایە — ئاراستەی دابەزین',
+          emaPullBull: 'پێکهاتەی بۆڵیش ماوەتەوە و نرخ نزیکە لە EMA 20',
+          emaPullBear: 'پێکهاتەی بێریش ماوەتەوە و هەوڵی بەرزبوونەوە دەدات',
+          rsiOversold: 'ناوچەی زۆر فرۆشتن — ئەگەری گەڕانەوەی نرخ بۆ سەرەوە بەرزە',
+          rsiOverbought: 'ناوچەی زۆر کڕین — ئەگەری پشوودان یان دابەزینی کاتی هەیە',
+          rsiBull: 'هێزی کڕین باشە و هێشتا نەگەیشتووەتە ناوچەی زۆر کڕین',
+          rsiBear: 'هێزی فرۆشتن زاڵە بەسەر بازاڕدا',
+          rsiNeut: 'هاوسەنگی لە نێوان کڕیار و فرۆشیار لە نزیک 50',
+          macdBull: 'بڕینی ئەرێنی و بەرزبوونەوەی هیستۆگرام',
+          macdBear: 'بڕینی نەرێنی و فراوانبوونی فشاری فرۆشتن',
+          macdModBull: 'لە سەرووی هێڵی سیگناڵە بەڵام خێرایی کەم بووەتەوە',
+          macdModBear: 'لە ژێر هێڵی سیگناڵە و فشاری فرۆشتن کەم دەبێتەوە',
+          bbLow: 'نرخ گەیشتووەتە لێواری خوارەوەی بۆڵینجەر — ئەگەری بەرزبوونەوە',
+          bbHigh: 'نرخ گەیشتووەتە لێواری سەرەوەی بۆڵینجەر — ئەگەری کشانەوە',
+          bbMid: 'نرخ لە ناو مەودای ئاسایی بۆڵینجەردا دەجووڵێتەوە',
+          volBull: 'تەقینەوەی قەبارەی کڕین کە پشتڕاستی بەرزبوونەوە دەکاتەوە',
+          volBear: 'تەقینەوەی قەبارەی فرۆشتن کە فشاری دابەزین نیشان دەدات',
+          volNeut: 'قەبارەی بازرگانی ئاساییە — چاوەڕوانی هاتنی پارەی زیاتر',
+          srSup: 'نرخ زۆر نزیکە لە ئاستی پاڵپشتی سەرەکی',
+          srRes: 'نرخ زۆر نزیکە لە ئاستی بەرگری سەرەکی',
+          srMid: 'لە ناوەڕاستی نێوان پاڵپشتی و بەرگریدایە'
+        },
+        toasts: {
+          liveOk: 'داتای زیندووی بازاڕ نوێکرایەوە',
+          demoMode: 'پەیوەندی زیندوو بەردەست نەبوو — داتای نموونەیی کارپێکرا',
+          copied: 'بە سەرکەوتوویی کۆپیکرا!',
+          tgMissing: 'تکایە تۆکنی بۆت و ئایدی چات پڕبکەرەوە.',
+          tgSent: 'سیگناڵ بە سەرکەوتوویی نێردرا بۆ تێلیگرام!',
+          tgErr: 'هەڵە لە ناردن بۆ تێلیگرام: '
+        }
+      },
+      en: {
+        subtitle: 'Crypto Technical Analysis, Timing & Signal Desk',
+        liveFeed: 'LIVE (BINANCE)',
+        demoFeed: 'DEMO SIMULATED FEED',
+        retryLive: 'Retry Live',
+        autoRefresh: 'Auto 30s',
+        searchPlaceholder: 'Search pair (SUI, PEPE)',
+        loadBtn: 'Load',
+        timeframe: 'Timeframe:',
+        high24: '24h High',
+        low24: '24h Low',
+        vol24: '24h Volume (USDT)',
+        atr: 'ATR (14) Volatility',
+        chartTitle: 'Candlestick Chart',
+        ovBb: 'Bollinger Bands',
+        ovSr: 'Support / Resistance',
+        ovLevels: 'Trade Levels',
+        subVol: 'Volume',
+        hoverHint: 'Hover or touch chart to inspect OHLCV candle values',
+        tabIndicators: 'Technical Indicators',
+        tabAi: 'Gemini AI Strategy Analyst',
+        tabTelegram: 'Telegram Bot Signal Bridge',
+        tabBotCode: 'Python 24/7 Bot Code',
+        thInd: 'Indicator',
+        thVal: 'Value',
+        thInterp: 'Interpretation',
+        thSig: 'Signal',
+        aiDesc: 'Synthesizes live price action, EMA, RSI, MACD, Bollinger Bands, and S/R levels into an actionable institutional-grade trade plan.',
+        aiBtn: 'Generate AI Analysis',
+        aiEmpty: 'Click <strong>"Generate AI Analysis"</strong> to run a structured institutional review for ',
+        aiLoading: 'Synthesizing live market structure via Gemini AI...',
+        aiErr: 'Gemini AI service is temporarily unavailable. Please try again shortly.',
+        tgPreview: 'Telegram Signal Preview',
+        copyBtn: 'Copy',
+        tgSendTitle: 'Direct Telegram Bot Dispatch',
+        tgSendDesc: 'Send this formatted signal directly to your Telegram channel, group, or private chat via the Telegram Bot API.',
+        tgToken: 'Telegram Bot Token (from @BotFather)',
+        tgChatId: 'Chat ID / Channel Username (e.g. -1001234567890)',
+        tgSave: 'Save credentials in browser localStorage',
+        tgSendBtn: 'Send Signal to Telegram',
+        botCodeTitle: 'Ready-to-Run 24/7 Python Telegram Crypto Bot',
+        botCodeCopy: 'Copy Python Script',
+        scoreTitle: 'Composite Technical Score',
+        meterSell: 'STRONG SELL',
+        meterNeutral: 'NEUTRAL',
+        meterBuy: 'STRONG BUY',
+        regimeTitle: 'Market Regime',
+        timingTitle: 'Best Entry Timing & Rise Window',
+        sessionTitle: 'Active Global Crypto Session',
+        sessAsia: 'Asia',
+        sessLondon: 'London',
+        sessNy: 'New York',
+        sessOverlap: 'London / NY Overlap (Peak Liquidity)',
+        candleClose: 'Current Candle Close In:',
+        breakoutZone: 'Breakout Watch Zone',
+        pullbackZone: 'Pullback Entry Zone',
+        riskTitle: 'Position Sizing & Risk Calculator',
+        entry: 'Entry Price',
+        sl: 'Stop-Loss (SL)',
+        tp1: 'Take-Profit 1 (1.5R)',
+        tp2: 'Take-Profit 2 (2.5R)',
+        balance: 'Account Balance (USD)',
+        riskPct: 'Risk per Trade',
+        leverage: 'Leverage',
+        posUsd: 'Position Size (USDT)',
+        posUnits: 'Position Units (Coin)',
+        margin: 'Required Margin',
+        liq: 'Est. Liquidation Price',
+        maxRisk: 'Max Dollar Risk',
+        estProfit: 'Est. Profit (TP1 / TP2)',
+        disclaimer: 'Risk Disclaimer: Technical indicators, quantitative scores, and AI analyses evaluate historical probabilities only and cannot guarantee future price movements. Informational and educational use only — not financial advice.',
+        verdicts: {
+          STRONG_BUY: 'STRONG BUY',
+          BUY: 'BUY',
+          NEUTRAL: 'HOLD / NEUTRAL',
+          SELL: 'SELL',
+          STRONG_SELL: 'STRONG SELL'
+        },
+        regimes: {
+          BULLISH: 'Bullish Uptrend',
+          BEARISH: 'Bearish Downtrend',
+          RANGING: 'Sideways Consolidation',
+          BREAKOUT: 'Volatility Expansion / Breakout'
+        },
+        regimeDescs: {
+          BULLISH: 'Price holds above rising EMA 20/50 with buyers in control. Pullbacks toward EMA 20 offer favorable risk-to-reward entries.',
+          BEARISH: 'Price remains capped below declining EMA 20/50. Catching falling knives carries elevated risk until resistance is reclaimed.',
+          RANGING: 'Price is rotating between primary support and resistance. Awaiting a confirmed breakout or range-edge retest improves edge.',
+          BREAKOUT: 'Bollinger squeeze or surging volume detected — sharp directional expansion is underway or imminent.'
+        },
+        sigs: { BULLISH: 'BULLISH', BEARISH: 'BEARISH', NEUTRAL: 'NEUTRAL' },
+        indNames: {
+          ema: 'EMA 20 / 50 Trend',
+          rsi: 'RSI (14) Momentum',
+          macd: 'MACD (12, 26, 9)',
+          bb: 'Bollinger Bands (20, 2)',
+          vol: 'Volume vs SMA(20)',
+          sr: 'Support & Resistance'
+        },
+        indDescs: {
+          emaBull: 'Price above rising EMA 20 & 50 — bullish alignment',
+          emaBear: 'Price below falling EMA 20 & 50 — bearish alignment',
+          emaPullBull: 'Bullish EMA structure intact, testing EMA 20 pullback',
+          emaPullBear: 'Bearish EMA structure intact, bouncing toward resistance',
+          rsiOversold: 'Oversold territory — high probability relief bounce',
+          rsiOverbought: 'Overbought territory — pullback / exhaustion risk',
+          rsiBull: 'Healthy bullish momentum without overextension',
+          rsiBear: 'Weak momentum favoring sellers',
+          rsiNeut: 'Neutral equilibrium near 50 midline',
+          macdBull: 'Bullish crossover with expanding positive histogram',
+          macdBear: 'Bearish crossover with expanding negative histogram',
+          macdModBull: 'Above signal line, momentum moderating',
+          macdModBear: 'Below signal line, selling pressure easing',
+          bbLow: 'Testing lower Bollinger Band — mean reversion zone',
+          bbHigh: 'Stretched at upper Bollinger Band — overextended',
+          bbMid: 'Trading within normal volatility envelope',
+          volBull: 'Strong buying volume spike confirming upward move',
+          volBear: 'Heavy selling volume spike confirming distribution',
+          volNeut: 'Average participation — awaiting volume expansion',
+          srSup: 'Near key support — favorable risk/reward zone',
+          srRes: 'Approaching key resistance — watch for rejection or breakout',
+          srMid: 'Mid-range between primary support and resistance'
+        },
+        toasts: {
+          liveOk: 'Live Binance market data synced',
+          demoMode: 'Live API unavailable — switched to Demo Simulated Feed',
+          copied: 'Copied to clipboard!',
+          tgMissing: 'Please enter both Telegram Bot Token and Chat ID.',
+          tgSent: 'Signal sent to Telegram successfully!',
+          tgErr: 'Telegram Error: '
+        }
+      }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const QUICK_COINS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE', 'ADA', 'LINK', 'AVAX', 'TON'];
+    const TIMEFRAMES = ['15m', '1h', '4h', '1d'];
+
+    const state = {
+      lang: 'ckb',
+      symbol: 'BTCUSDT',
+      interval: '1h',
+      isLive: false,
+      candles: [],
+      ticker24h: null,
+      indicators: null,
+      tradeSetup: null,
+      manualDir: null, // null = auto from signal, or 'LONG' / 'SHORT'
+      overlays: { ema: true, bb: false, sr: true, levels: true },
+      subPanel: 'volume',
+      hoverIndex: -1,
+      autoRefresh: true,
+      countdown: 30,
+      timerId: null,
+    };
+
+    function t(key) {
+      return I18N[state.lang][key] || key;
+    }
+
+    // =========================================================================
+    // 3. FORMATTING & TOAST HELPERS
+    // =========================================================================
+    function formatPrice(val) {
+      if (val === null || val === undefined || isNaN(val)) return '--';
+      const abs = Math.abs(val);
+      if (abs >= 1000) return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (abs >= 1) return val.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 4 });
+      if (abs >= 0.01) return val.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 5 });
+      return val.toLocaleString('en-US', { minimumFractionDigits: 6, maximumFractionDigits: 8 });
+    }
+
+    function formatCompact(val) {
+      if (!val || isNaN(val)) return '--';
+      if (val >= 1e9) return '$' + (val / 1e9).toFixed(2) + 'B';
+      if (val >= 1e6) return '$' + (val / 1e6).toFixed(2) + 'M';
+      if (val >= 1e3) return '$' + (val / 1e3).toFixed(1) + 'K';
+      return '$' + val.toFixed(0);
+    }
+
+    function formatTime(ms, interval) {
+      const d = new Date(ms);
+      const pad = n => String(n).padStart(2, '0');
+      if (interval === '1d') return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300',
+        error: 'bg-rose-500/20 border-rose-500/40 text-rose-300',
+        warn: 'bg-amber-500/20 border-amber-500/40 text-amber-300',
+        info: 'bg-sky-500/20 border-sky-500/40 text-sky-300',
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border backdrop-blur-md text-xs font-semibold shadow-xl transition-all duration-300 ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function copyTextToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(I18N[state.lang].toasts.copied, 'success');
+      } catch (e) {
+        showToast('Copy failed', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // 4. LANGUAGE SWITCHING ENGINE
+    // =========================================================================
+    function setLanguage(lang) {
+      state.lang = lang;
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ckb' ? 'rtl' : 'ltr';
+
+      // Update toggle buttons
+      const ckbBtn = document.getElementById('lang-btn-ckb');
+      const enBtn = document.getElementById('lang-btn-en');
+      if (lang === 'ckb') {
+        ckbBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-500 text-obsidian transition';
+        enBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+      } else {
+        enBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-500 text-obsidian transition';
+        ckbBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+      }
+
+      // Sync Telegram signal language dropdown
+      document.getElementById('tg-lang-select').value = lang;
+
+      applyStaticTranslations();
+      updateFeedStatusUI(state.isLive);
+      updateSessionAndCandleClock();
+      renderAllUI();
+    }
+
+    function applyStaticTranslations() {
+      const d = I18N[state.lang];
+      document.getElementById('brand-subtitle').textContent = d.subtitle;
+      document.getElementById('retry-live-btn').textContent = d.retryLive;
+      document.getElementById('lbl-autorefresh').textContent = d.autoRefresh;
+      document.getElementById('custom-pair-input').placeholder = d.searchPlaceholder;
+      document.getElementById('btn-load-pair').textContent = d.loadBtn;
+      document.getElementById('lbl-timeframe').textContent = d.timeframe;
+      document.getElementById('lbl-high24').textContent = d.high24;
+      document.getElementById('lbl-low24').textContent = d.low24;
+      document.getElementById('lbl-vol24').textContent = d.vol24;
+      document.getElementById('lbl-atr').textContent = d.atr;
+      document.getElementById('lbl-chart-title').textContent = d.chartTitle;
+      document.getElementById('toggle-bb').textContent = d.ovBb;
+      document.getElementById('toggle-sr').textContent = d.ovSr;
+      document.getElementById('toggle-levels').textContent = d.ovLevels;
+      document.getElementById('sub-vol-btn').textContent = d.subVol;
+      document.getElementById('tab-btn-indicators').textContent = d.tabIndicators;
+      document.getElementById('lbl-tab-ai').textContent = d.tabAi;
+      document.getElementById('tab-btn-telegram').textContent = d.tabTelegram;
+      document.getElementById('tab-btn-botcode').textContent = d.tabBotCode;
+      document.getElementById('th-ind').textContent = d.thInd;
+      document.getElementById('th-val').textContent = d.thVal;
+      document.getElementById('th-interp').textContent = d.thInterp;
+      document.getElementById('th-sig').textContent = d.thSig;
+      document.getElementById('ai-card-title').textContent = d.tabAi;
+      document.getElementById('ai-card-desc').textContent = d.aiDesc;
+      document.getElementById('btn-ai-text').textContent = d.aiBtn;
+      document.getElementById('lbl-tg-preview').textContent = d.tgPreview;
+      document.getElementById('btn-copy-tg').textContent = d.copyBtn;
+      document.getElementById('lbl-tg-send-title').textContent = d.tgSendTitle;
+      document.getElementById('lbl-tg-send-desc').textContent = d.tgSendDesc;
+      document.getElementById('lbl-tg-token').textContent = d.tgToken;
+      document.getElementById('lbl-tg-chatid').textContent = d.tgChatId;
+      document.getElementById('lbl-tg-save').textContent = d.tgSave;
+      document.getElementById('btn-send-tg-text').textContent = d.tgSendBtn;
+      document.getElementById('lbl-botcode-title').textContent = d.botCodeTitle;
+      document.getElementById('btn-copy-py').textContent = d.botCodeCopy;
+      document.getElementById('lbl-score-title').textContent = d.scoreTitle;
+      document.getElementById('lbl-meter-sell').textContent = d.meterSell;
+      document.getElementById('lbl-meter-neutral').textContent = d.meterNeutral;
+      document.getElementById('lbl-meter-buy').textContent = d.meterBuy;
+      document.getElementById('lbl-regime-title').textContent = d.regimeTitle;
+      document.getElementById('lbl-timing-title').textContent = d.timingTitle;
+      document.getElementById('lbl-session-title').textContent = d.sessionTitle;
+      document.getElementById('sess-asia').textContent = d.sessAsia;
+      document.getElementById('sess-london').textContent = d.sessLondon;
+      document.getElementById('sess-ny').textContent = d.sessNy;
+      document.getElementById('lbl-candle-close').textContent = d.candleClose;
+      document.getElementById('lbl-breakout-zone').textContent = d.breakoutZone;
+      document.getElementById('lbl-pullback-zone').textContent = d.pullbackZone;
+      document.getElementById('lbl-risk-title').textContent = d.riskTitle;
+      document.getElementById('lbl-entry').textContent = d.entry;
+      document.getElementById('lbl-sl').textContent = d.sl;
+      document.getElementById('lbl-tp1').textContent = d.tp1;
+      document.getElementById('lbl-tp2').textContent = d.tp2;
+      document.getElementById('lbl-balance').textContent = d.balance;
+      document.getElementById('lbl-risk-pct').textContent = d.riskPct;
+      document.getElementById('lbl-leverage').textContent = d.leverage;
+      document.getElementById('lbl-pos-usd').textContent = d.posUsd;
+      document.getElementById('lbl-pos-units').textContent = d.posUnits;
+      document.getElementById('lbl-margin').textContent = d.margin;
+      document.getElementById('lbl-liq').textContent = d.liq;
+      document.getElementById('lbl-max-risk').textContent = d.maxRisk;
+      document.getElementById('lbl-est-profit').textContent = d.estProfit;
+      document.getElementById('footer-disclaimer').textContent = d.disclaimer;
+
+      const aiOut = document.getElementById('ai-output-container');
+      if (!aiOut.dataset.hasResult) {
+        aiOut.innerHTML = `<div class="text-center py-8 text-slate-400">${d.aiEmpty}<span class="num-ltr font-mono text-sky-300 font-bold">${state.symbol}</span></div>`;
+      }
+      if (state.hoverIndex < 0) {
+        document.getElementById('chart-hover-bar').textContent = d.hoverHint;
+      }
+    }
+
+    // =========================================================================
+    // 5. LIVE BINANCE DATA ENGINE (WITH SECONDARY + SIMULATED FALLBACK)
+    // =========================================================================
+    async function fetchFromEndpoints(baseUrl) {
+      const kUrl = `${baseUrl}/api/v3/klines?symbol=${state.symbol}&interval=${state.interval}&limit=120`;
+      const tUrl = `${baseUrl}/api/v3/ticker/24hr?symbol=${state.symbol}`;
+      const [kRes, tRes] = await Promise.all([fetch(kUrl), fetch(tUrl)]);
+      if (!kRes.ok || !tRes.ok) throw new Error('HTTP error');
+      const kData = await kRes.json();
+      const tData = await tRes.json();
+      if (!Array.isArray(kData) || kData.length < 30) throw new Error('Bad klines');
+      return { kData, tData };
+    }
+
+    async function fetchMarketData(manual = false) {
+      const icon = document.getElementById('refresh-icon');
+      if (icon) icon.classList.add('animate-spin');
+
+      let result = null;
+      const bases = ['https://data-api.binance.vision', 'https://api.binance.com'];
+      for (const base of bases) {
+        try {
+          result = await fetchFromEndpoints(base);
+          break;
+        } catch (e) { /* try next endpoint */ }
+      }
+
+      if (result) {
+        state.candles = result.kData.map(c => ({
+          time: Number(c[0]),
+          open: parseFloat(c[1]),
+          high: parseFloat(c[2]),
+          low: parseFloat(c[3]),
+          close: parseFloat(c[4]),
+          volume: parseFloat(c[5]),
+        }));
+        state.ticker24h = {
+          lastPrice: parseFloat(result.tData.lastPrice),
+          priceChangePercent: parseFloat(result.tData.priceChangePercent),
+          highPrice: parseFloat(result.tData.highPrice),
+          lowPrice: parseFloat(result.tData.lowPrice),
+          quoteVolume: parseFloat(result.tData.quoteVolume),
+        };
+        state.isLive = true;
+        updateFeedStatusUI(true);
+        if (manual) showToast(I18N[state.lang].toasts.liveOk, 'success');
+      } else {
+        state.isLive = false;
+        generateSimulatedData(state.symbol, state.interval);
+        updateFeedStatusUI(false);
+        if (manual) showToast(I18N[state.lang].toasts.demoMode, 'warn');
+      }
+
+      if (icon) icon.classList.remove('animate-spin');
+      state.countdown = 30;
+      runFullAnalysis();
+    }
+
+    function updateFeedStatusUI(isLive) {
+      const badge = document.getElementById('feed-status-badge');
+      const dot = document.getElementById('feed-status-dot');
+      const text = document.getElementById('feed-status-text');
+      const retry = document.getElementById('retry-live-btn');
+      const d = I18N[state.lang];
+
+      if (isLive) {
+        badge.className = 'flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 pulse-dot';
+        text.textContent = d.liveFeed;
+        retry.classList.add('hidden');
+      } else {
+        badge.className = 'flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-semibold';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        text.textContent = d.demoFeed;
+        retry.classList.remove('hidden');
+      }
+    }
+
+    function generateSimulatedData(symbol, interval) {
+      const basePrices = {
+        BTCUSDT: 94500, ETHUSDT: 3380, SOLUSDT: 218, BNBUSDT: 685,
+        XRPUSDT: 2.35, DOGEUSDT: 0.36, ADAUSDT: 0.98, LINKUSDT: 24.5, AVAXUSDT: 42.8, TONUSDT: 5.75
+      };
+      let price = basePrices[symbol] || 15.0;
+      const msMap = { '15m': 900000, '1h': 3600000, '4h': 14400000, '1d': 86400000 };
+      const stepMs = msMap[interval] || 3600000;
+      const now = Date.now();
+      const candles = [];
+      let drift = (Math.random() - 0.48) * 0.004;
+
+      for (let i = 119; i >= 0; i--) {
+        if (i % 24 === 0) drift = (Math.random() - 0.48) * 0.005;
+        const vol = price * (0.006 + Math.random() * 0.011);
+        const open = price;
+        const change = (Math.random() - 0.5) * vol * 1.8 + price * drift;
+        const close = Math.max(price * 0.1, open + change);
+        const high = Math.max(open, close) + Math.random() * vol * 0.55;
+        const low = Math.min(open, close) - Math.random() * vol * 0.55;
+        const volume = (450 + Math.random() * 2200) * (Math.abs(change) / vol + 0.5);
+        candles.push({ time: now - i * stepMs, open, high, low, close, volume });
+        price = close;
+      }
+
+      const last = candles[candles.length - 1];
+      const prev24 = candles[Math.max(0, candles.length - 24)];
+      state.candles = candles;
+      state.ticker24h = {
+        lastPrice: last.close,
+        priceChangePercent: ((last.close - prev24.open) / prev24.open) * 100,
+        highPrice: Math.max(...candles.slice(-24).map(c => c.high)),
+        lowPrice: Math.min(...candles.slice(-24).map(c => c.low)),
+        quoteVolume: last.close * candles.slice(-24).reduce((s, c) => s + c.volume, 0),
+      };
+    }
+
+    // =========================================================================
+    // 6. TECHNICAL INDICATORS & SCORING ENGINE
+    // =========================================================================
+    function calcEMA(values, period) {
+      const k = 2 / (period + 1);
+      const ema = new Array(values.length).fill(null);
+      if (values.length < period) return ema;
+      let sum = 0;
+      for (let i = 0; i < period; i++) sum += values[i];
+      ema[period - 1] = sum / period;
+      for (let i = period; i < values.length; i++) ema[i] = values[i] * k + ema[i - 1] * (1 - k);
+      return ema;
+    }
+
+    function calcSMA(values, period) {
+      const sma = new Array(values.length).fill(null);
+      for (let i = period - 1; i < values.length; i++) {
+        let s = 0;
+        for (let j = i - period + 1; j <= i; j++) s += values[j];
+        sma[i] = s / period;
+      }
+      return sma;
+    }
+
+    function calcRSI(closes, period = 14) {
+      const rsi = new Array(closes.length).fill(null);
+      if (closes.length <= period) return rsi;
+      let gains = 0, losses = 0;
+      for (let i = 1; i <= period; i++) {
+        const diff = closes[i] - closes[i - 1];
+        if (diff >= 0) gains += diff; else losses -= diff;
+      }
+      let avgGain = gains / period, avgLoss = losses / period;
+      rsi[period] = avgLoss === 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
+      for (let i = period + 1; i < closes.length; i++) {
+        const diff = closes[i] - closes[i - 1];
+        avgGain = (avgGain * (period - 1) + (diff > 0 ? diff : 0)) / period;
+        avgLoss = (avgLoss * (period - 1) + (diff < 0 ? -diff : 0)) / period;
+        rsi[i] = avgLoss === 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
+      }
+      return rsi;
+    }
+
+    function calcMACD(closes) {
+      const ema12 = calcEMA(closes, 12);
+      const ema26 = calcEMA(closes, 26);
+      const macdLine = closes.map((_, i) => (ema12[i] !== null && ema26[i] !== null) ? ema12[i] - ema26[i] : null);
+      const valid = macdLine.filter(v => v !== null);
+      const sigRaw = calcEMA(valid, 9);
+      const signalLine = new Array(closes.length).fill(null);
+      const offset = closes.length - valid.length;
+      for (let i = 0; i < sigRaw.length; i++) signalLine[offset + i] = sigRaw[i];
+      const histogram = closes.map((_, i) => (macdLine[i] !== null && signalLine[i] !== null) ? macdLine[i] - signalLine[i] : null);
+      return { macdLine, signalLine, histogram };
+    }
+
+    function calcBollinger(closes, period = 20, mult = 2) {
+      const middle = calcSMA(closes, period);
+      const upper = new Array(closes.length).fill(null);
+      const lower = new Array(closes.length).fill(null);
+      const width = new Array(closes.length).fill(null);
+      for (let i = period - 1; i < closes.length; i++) {
+        let sq = 0;
+        for (let j = i - period + 1; j <= i; j++) sq += Math.pow(closes[j] - middle[i], 2);
+        const std = Math.sqrt(sq / period);
+        upper[i] = middle[i] + mult * std;
+        lower[i] = middle[i] - mult * std;
+        width[i] = middle[i] > 0 ? ((upper[i] - lower[i]) / middle[i]) * 100 : 0;
+      }
+      return { upper, middle, lower, width };
+    }
+
+    function calcATR(candles, period = 14) {
+      const tr = candles.map((c, i) => i === 0 ? c.high - c.low : Math.max(c.high - c.low, Math.abs(c.high - candles[i - 1].close), Math.abs(c.low - candles[i - 1].close)));
+      const atr = new Array(candles.length).fill(null);
+      if (candles.length < period) return atr;
+      let sum = 0;
+      for (let i = 0; i < period; i++) sum += tr[i];
+      atr[period - 1] = sum / period;
+      for (let i = period; i < candles.length; i++) atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
+      return atr;
+    }
+
+    function findSupportResistance(candles) {
+      const recent = candles.slice(-60);
+      const highs = recent.map(c => c.high);
+      const lows = recent.map(c => c.low);
+      const cur = recent[recent.length - 1].close;
+      const sh = [], sl = [];
+      for (let i = 2; i < recent.length - 2; i++) {
+        if (highs[i] > highs[i - 1] && highs[i] > highs[i - 2] && highs[i] > highs[i + 1] && highs[i] > highs[i + 2]) sh.push(highs[i]);
+        if (lows[i] < lows[i - 1] && lows[i] < lows[i - 2] && lows[i] < lows[i + 1] && lows[i] < lows[i + 2]) sl.push(lows[i]);
+      }
+      const resistance = sh.filter(h => h > cur).sort((a, b) => a - b)[0] || Math.max(...highs);
+      const support = sl.filter(l => l < cur).sort((a, b) => b - a)[0] || Math.min(...lows);
+      return { support, resistance };
+    }
+
+    function runFullAnalysis() {
+      const candles = state.candles;
+      if (!candles || candles.length < 30) return;
+
+      const closes = candles.map(c => c.close);
+      const volumes = candles.map(c => c.volume);
+      const idx = candles.length - 1;
+      const price = closes[idx];
+
+      const ema20 = calcEMA(closes, 20);
+      const ema50 = calcEMA(closes, 50);
+      const rsi = calcRSI(closes, 14);
+      const macd = calcMACD(closes);
+      const bb = calcBollinger(closes, 20, 2);
+      const atr = calcATR(candles, 14);
+      const volSma = calcSMA(volumes, 20);
+      const sr = findSupportResistance(candles);
+
+      const curEma20 = ema20[idx], curEma50 = ema50[idx];
+      const curRsi = rsi[idx], curMacd = macd.macdLine[idx], curSignal = macd.signalLine[idx];
+      const curHist = macd.histogram[idx], prevHist = macd.histogram[idx - 1];
+      const curBbUpper = bb.upper[idx], curBbLower = bb.lower[idx], curBbWidth = bb.width[idx];
+      const curAtr = atr[idx] || price * 0.015;
+      const curVol = volumes[idx], curVolSma = volSma[idx] || curVol;
+      const volSpikePct = ((curVol - curVolSma) / curVolSma) * 100;
+
+      let score = 0;
+      const rows = [];
+
+      // 1. EMA (±25)
+      if (curEma20 > curEma50 && price > curEma20) {
+        score += 25; rows.push({ key: 'ema', val: `${formatPrice(curEma20)} / ${formatPrice(curEma50)}`, descKey: 'emaBull', sig: 'BULLISH' });
+      } else if (curEma20 < curEma50 && price < curEma20) {
+        score -= 25; rows.push({ key: 'ema', val: `${formatPrice(curEma20)} / ${formatPrice(curEma50)}`, descKey: 'emaBear', sig: 'BEARISH' });
+      } else if (curEma20 > curEma50) {
+        score += 10; rows.push({ key: 'ema', val: `${formatPrice(curEma20)} / ${formatPrice(curEma50)}`, descKey: 'emaPullBull', sig: 'BULLISH' });
+      } else {
+        score -= 10; rows.push({ key: 'ema', val: `${formatPrice(curEma20)} / ${formatPrice(curEma50)}`, descKey: 'emaPullBear', sig: 'BEARISH' });
+      }
+
+      // 2. RSI (±20)
+      if (curRsi < 32) { score += 20; rows.push({ key: 'rsi', val: curRsi.toFixed(1), descKey: 'rsiOversold', sig: 'BULLISH' }); }
+      else if (curRsi > 68) { score -= 20; rows.push({ key: 'rsi', val: curRsi.toFixed(1), descKey: 'rsiOverbought', sig: 'BEARISH' }); }
+      else if (curRsi >= 52) { score += 10; rows.push({ key: 'rsi', val: curRsi.toFixed(1), descKey: 'rsiBull', sig: 'BULLISH' }); }
+      else if (curRsi <= 48) { score -= 10; rows.push({ key: 'rsi', val: curRsi.toFixed(1), descKey: 'rsiBear', sig: 'BEARISH' }); }
+      else { rows.push({ key: 'rsi', val: curRsi.toFixed(1), descKey: 'rsiNeut', sig: 'NEUTRAL' }); }
+
+      // 3. MACD (±20)
+      if (curMacd > curSignal && curHist > prevHist) { score += 20; rows.push({ key: 'macd', val: curHist.toFixed(4), descKey: 'macdBull', sig: 'BULLISH' }); }
+      else if (curMacd < curSignal && curHist < prevHist) { score -= 20; rows.push({ key: 'macd', val: curHist.toFixed(4), descKey: 'macdBear', sig: 'BEARISH' }); }
+      else if (curMacd > curSignal) { score += 8; rows.push({ key: 'macd', val: curHist.toFixed(4), descKey: 'macdModBull', sig: 'BULLISH' }); }
+      else { score -= 8; rows.push({ key: 'macd', val: curHist.toFixed(4), descKey: 'macdModBear', sig: 'BEARISH' }); }
+
+      // 4. Bollinger (±15)
+      const bbPos = (price - curBbLower) / (curBbUpper - curBbLower || 1);
+      if (bbPos < 0.15) { score += 15; rows.push({ key: 'bb', val: `${curBbWidth.toFixed(2)}%`, descKey: 'bbLow', sig: 'BULLISH' }); }
+      else if (bbPos > 0.85) { score -= 15; rows.push({ key: 'bb', val: `${curBbWidth.toFixed(2)}%`, descKey: 'bbHigh', sig: 'BEARISH' }); }
+      else { rows.push({ key: 'bb', val: `${curBbWidth.toFixed(2)}%`, descKey: 'bbMid', sig: 'NEUTRAL' }); }
+
+      // 5. Volume (±10)
+      const isGreen = candles[idx].close >= candles[idx].open;
+      if (volSpikePct > 25) {
+        if (isGreen) { score += 10; rows.push({ key: 'vol', val: `+${volSpikePct.toFixed(0)}%`, descKey: 'volBull', sig: 'BULLISH' }); }
+        else { score -= 10; rows.push({ key: 'vol', val: `+${volSpikePct.toFixed(0)}%`, descKey: 'volBear', sig: 'BEARISH' }); }
+      } else {
+        rows.push({ key: 'vol', val: `${volSpikePct >= 0 ? '+' : ''}${volSpikePct.toFixed(0)}%`, descKey: 'volNeut', sig: 'NEUTRAL' });
+      }
+
+      // 6. S/R (±10)
+      const dSup = ((price - sr.support) / price) * 100;
+      const dRes = ((sr.resistance - price) / price) * 100;
+      if (dSup < 1.8) { score += 10; rows.push({ key: 'sr', val: `S: ${formatPrice(sr.support)}`, descKey: 'srSup', sig: 'BULLISH' }); }
+      else if (dRes < 1.8) { score -= 10; rows.push({ key: 'sr', val: `R: ${formatPrice(sr.resistance)}`, descKey: 'srRes', sig: 'BEARISH' }); }
+      else { rows.push({ key: 'sr', val: `${formatPrice(sr.support)} – ${formatPrice(sr.resistance)}`, descKey: 'srMid', sig: 'NEUTRAL' }); }
+
+      score = Math.max(-100, Math.min(100, Math.round(score)));
+
+      let verdictKey = 'NEUTRAL';
+      if (score >= 55) verdictKey = 'STRONG_BUY';
+      else if (score >= 20) verdictKey = 'BUY';
+      else if (score <= -55) verdictKey = 'STRONG_SELL';
+      else if (score <= -20) verdictKey = 'SELL';
+
+      let regimeKey = 'RANGING';
+      if (curBbWidth < 2.8 || volSpikePct > 45) regimeKey = 'BREAKOUT';
+      else if (curEma20 > curEma50 && price > curEma20) regimeKey = 'BULLISH';
+      else if (curEma20 < curEma50 && price < curEma20) regimeKey = 'BEARISH';
+
+      state.indicators = {
+        ema20, ema50, rsi, macd, bb, atr, volSma, sr,
+        curEma20, curEma50, curRsi, curMacd, curSignal, curHist,
+        curBbUpper, curBbLower, curBbWidth, curAtr, volSpikePct,
+        score, verdictKey, regimeKey, rows
+      };
+
+      computeTradeSetup();
+      renderAllUI();
+    }
+
+    function computeTradeSetup() {
+      const ind = state.indicators;
+      const t24 = state.ticker24h;
+      if (!ind || !t24) return;
+
+      const price = t24.lastPrice;
+      const autoDir = ind.score >= 0 ? 'LONG' : 'SHORT';
+      const direction = state.manualDir || autoDir;
+      const slDist = ind.curAtr * 1.5;
+      let sl, tp1, tp2;
+
+      if (direction === 'LONG') {
+        sl = Math.min(price - slDist, ind.sr.support * 0.996);
+        if ((price - sl) / price > 0.06) sl = price - slDist;
+        const r = price - sl;
+        tp1 = price + r * 1.5;
+        tp2 = price + r * 2.5;
+      } else {
+        sl = Math.max(price + slDist, ind.sr.resistance * 1.004);
+        if ((sl - price) / price > 0.06) sl = price + slDist;
+        const r = sl - price;
+        tp1 = price - r * 1.5;
+        tp2 = price - r * 2.5;
+      }
+
+      state.tradeSetup = { direction, entry: price, sl, tp1, tp2 };
+    }
+
+    function setManualDirection(dir) {
+      state.manualDir = dir;
+      computeTradeSetup();
+      renderAllUI();
+    }
+
+    // =========================================================================
+    // 7. GLOBAL SESSION & CANDLE CLOSE TIMER
+    // =========================================================================
+    function updateSessionAndCandleClock() {
+      const now = new Date();
+      const utcH = now.getUTCHours();
+      const d = I18N[state.lang];
+
+      const asiaActive = utcH >= 0 && utcH < 9;
+      const londonActive = utcH >= 7 && utcH < 16;
+      const nyActive = utcH >= 13 && utcH < 22;
+      const overlap = londonActive && nyActive;
+
+      const setPill = (id, active) => {
+        const el = document.getElementById(id);
+        el.className = active
+          ? 'py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold'
+          : 'py-1.5 rounded-lg bg-panel border border-borderSubtle text-slate-500';
+      };
+      setPill('sess-asia', asiaActive);
+      setPill('sess-london', londonActive);
+      setPill('sess-ny', nyActive);
+
+      const badge = document.getElementById('active-session-badge');
+      if (overlap) badge.textContent = d.sessOverlap;
+      else if (nyActive) badge.textContent = d.sessNy;
+      else if (londonActive) badge.textContent = d.sessLondon;
+      else badge.textContent = d.sessAsia;
+
+      // Candle close countdown
+      const msMap = { '15m': 900000, '1h': 3600000, '4h': 14400000, '1d': 86400000 };
+      const period = msMap[state.interval] || 3600000;
+      const remMs = period - (Date.now() % period);
+      const hrs = Math.floor(remMs / 3600000);
+      const mins = Math.floor((remMs % 3600000) / 60000);
+      const secs = Math.floor((remMs % 60000) / 1000);
+      const pad = n => String(n).padStart(2, '0');
+      const str = hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+      document.getElementById('candle-close-timer').textContent = str;
+      document.getElementById('candle-close-text').textContent = str;
+    }
+
+    // =========================================================================
+    // 8. UI RENDERING & POSITION CALCULATOR
+    // =========================================================================
+    function renderAllUI() {
+      const t24 = state.ticker24h;
+      const ind = state.indicators;
+      const setup = state.tradeSetup;
+      const d = I18N[state.lang];
+      if (!t24 || !ind || !setup) return;
+
+      const base = state.symbol.replace('USDT', '');
+      document.getElementById('active-pair-label').textContent = `${base}/USDT`;
+      document.getElementById('active-tf-label').textContent = state.interval.toUpperCase();
+      document.getElementById('live-price').textContent = '$' + formatPrice(t24.lastPrice);
+
+      const pctEl = document.getElementById('live-change-pct');
+      const isUp = t24.priceChangePercent >= 0;
+      pctEl.textContent = `${isUp ? '+' : ''}${t24.priceChangePercent.toFixed(2)}%`;
+      pctEl.className = `num-ltr text-xs sm:text-sm font-mono font-semibold px-2 py-0.5 rounded-lg ${isUp ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`;
+
+      document.getElementById('stat-high').textContent = '$' + formatPrice(t24.highPrice);
+      document.getElementById('stat-low').textContent = '$' + formatPrice(t24.lowPrice);
+      document.getElementById('stat-vol').textContent = formatCompact(t24.quoteVolume);
+      const atrPct = (ind.curAtr / t24.lastPrice) * 100;
+      document.getElementById('stat-atr').textContent = `$${formatPrice(ind.curAtr)} (${atrPct.toFixed(2)}%)`;
+
+      // Score & Verdict
+      const scoreEl = document.getElementById('signal-score-num');
+      scoreEl.textContent = `${ind.score > 0 ? '+' : ''}${ind.score}`;
+      scoreEl.className = `num-ltr text-4xl font-mono font-bold ${ind.score >= 20 ? 'text-emerald-400' : ind.score <= -20 ? 'text-rose-400' : 'text-amber-400'}`;
+
+      const vBadge = document.getElementById('signal-verdict-badge');
+      vBadge.textContent = d.verdicts[ind.verdictKey];
+      vBadge.className = `px-3 py-1 rounded-full text-xs font-bold border ${
+        ind.score >= 20 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' :
+        ind.score <= -20 ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' :
+        'bg-amber-500/20 text-amber-300 border-amber-500/40'
+      }`;
+
+      const bar = document.getElementById('signal-score-bar');
+      const half = Math.abs(ind.score) / 2;
+      if (ind.score >= 0) {
+        bar.style.marginLeft = '50%'; bar.style.width = `${half}%`;
+        bar.className = 'h-full transition-all duration-500 rounded-r-full bg-gradient-to-r from-emerald-500 to-emerald-400';
+      } else {
+        bar.style.marginLeft = `${50 - half}%`; bar.style.width = `${half}%`;
+        bar.className = 'h-full transition-all duration-500 rounded-l-full bg-gradient-to-l from-rose-500 to-rose-400';
+      }
+
+      document.getElementById('regime-badge').textContent = d.regimes[ind.regimeKey];
+      document.getElementById('regime-desc').textContent = d.regimeDescs[ind.regimeKey];
+
+      // Timing Watch Zones
+      document.getElementById('val-breakout-zone').textContent = '> $' + formatPrice(ind.sr.resistance);
+      document.getElementById('val-pullback-zone').textContent = '$' + formatPrice(Math.min(ind.curEma20, ind.sr.support * 1.005));
+
+      // Direction Buttons
+      const longBtn = document.getElementById('dir-btn-long');
+      const shortBtn = document.getElementById('dir-btn-short');
+      if (setup.direction === 'LONG') {
+        longBtn.className = 'px-2.5 py-0.5 rounded-md bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition';
+        shortBtn.className = 'px-2.5 py-0.5 rounded-md text-slate-400 hover:text-rose-300 transition';
+      } else {
+        shortBtn.className = 'px-2.5 py-0.5 rounded-md bg-rose-500/25 text-rose-300 border border-rose-500/40 transition';
+        longBtn.className = 'px-2.5 py-0.5 rounded-md text-slate-400 hover:text-emerald-300 transition';
+      }
+
+      document.getElementById('lvl-entry').textContent = '$' + formatPrice(setup.entry);
+      document.getElementById('lvl-sl').textContent = '$' + formatPrice(setup.sl);
+      document.getElementById('lvl-tp1').textContent = '$' + formatPrice(setup.tp1);
+      document.getElementById('lvl-tp2').textContent = '$' + formatPrice(setup.tp2);
+
+      // Indicator Table
+      const tbody = document.getElementById('indicator-table-body');
+      tbody.innerHTML = ind.rows.map(r => {
+        const cls = r.sig === 'BULLISH' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+          : r.sig === 'BEARISH' ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+          : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+        return `
+          <tr class="hover:bg-obsidian/40 transition">
+            <td class="py-2.5 px-3 font-semibold text-slate-200 whitespace-nowrap">${d.indNames[r.key]}</td>
+            <td class="py-2.5 px-3"><span class="num-ltr font-mono text-sky-300">${r.val}</span></td>
+            <td class="py-2.5 px-3 text-slate-400 text-xs">${d.indDescs[r.descKey]}</td>
+            <td class="py-2.5 px-3 text-end whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold border ${cls}">${d.sigs[r.sig]}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      recalcPosition();
+      updateTelegramPreview();
+      drawChart();
+    }
+
+    function recalcPosition() {
+      const setup = state.tradeSetup;
+      if (!setup) return;
+
+      const balance = Math.max(0, parseFloat(document.getElementById('input-balance').value) || 0);
+      const riskPct = parseFloat(document.getElementById('input-risk-pct').value) || 1.5;
+      const leverage = parseInt(document.getElementById('input-leverage').value, 10) || 1;
+
+      document.getElementById('balance-display').textContent = '$' + balance.toLocaleString('en-US');
+      document.getElementById('risk-pct-display').textContent = `${riskPct.toFixed(2)}%`;
+      document.getElementById('leverage-display').textContent = `${leverage}x`;
+
+      const maxRiskUsd = balance * (riskPct / 100);
+      const slDistPct = Math.abs(setup.entry - setup.sl) / setup.entry;
+      const rawPosUsd = slDistPct > 0 ? maxRiskUsd / slDistPct : 0;
+      const posUsd = Math.min(rawPosUsd, balance * leverage);
+      const units = setup.entry > 0 ? posUsd / setup.entry : 0;
+      const margin = posUsd / leverage;
+
+      // Estimated Liquidation Price (approx maintenance margin 0.5%)
+      const liqDist = (1 / leverage) * 0.995;
+      const liqPrice = setup.direction === 'LONG'
+        ? Math.max(0, setup.entry * (1 - liqDist))
+        : setup.entry * (1 + liqDist);
+
+      const tp1Profit = posUsd * (Math.abs(setup.tp1 - setup.entry) / setup.entry);
+      const tp2Profit = posUsd * (Math.abs(setup.tp2 - setup.entry) / setup.entry);
+      const base = state.symbol.replace('USDT', '');
+
+      document.getElementById('out-pos-usd').textContent = '$' + posUsd.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      document.getElementById('out-pos-units').textContent = `${units.toFixed(units >= 10 ? 2 : 4)} ${base}`;
+      document.getElementById('out-margin').textContent = '$' + margin.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      document.getElementById('out-liq').textContent = leverage === 1 ? 'N/A (Spot)' : '$' + formatPrice(liqPrice);
+      document.getElementById('out-max-risk').textContent = '-$' + maxRiskUsd.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      document.getElementById('out-profit').textContent = `+$${tp1Profit.toFixed(0)} / +$${tp2Profit.toFixed(0)}`;
+    }
+
+    // =========================================================================
+    // 9. INTERACTIVE HIGH-DPI HTML5 CANDLESTICK CHART
+    // =========================================================================
+    function toggleOverlay(key) {
+      state.overlays[key] = !state.overlays[key];
+      const map = {
+        ema: ['toggle-ema', 'bg-sky-500/20 text-sky-300 border-sky-500/40'],
+        bb: ['toggle-bb', 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'],
+        sr: ['toggle-sr', 'bg-purple-500/20 text-purple-300 border-purple-500/40'],
+        levels: ['toggle-levels', 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'],
+      };
+      const [id, activeCls] = map[key];
+      document.getElementById(id).className = state.overlays[key]
+        ? `px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${activeCls}`
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-obsidian text-slate-400 border border-borderSubtle hover:text-slate-200 transition';
+      drawChart();
+    }
+
+    function setSubPanel(mode) {
+      state.subPanel = mode;
+      const vBtn = document.getElementById('sub-vol-btn');
+      const rBtn = document.getElementById('sub-rsi-btn');
+      vBtn.className = mode === 'volume' ? 'px-2.5 py-1 rounded-lg bg-panelLight text-white font-semibold transition' : 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200 font-semibold transition';
+      rBtn.className = mode === 'rsi' ? 'px-2.5 py-1 rounded-lg bg-panelLight text-white font-semibold transition' : 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200 font-semibold transition';
+      drawChart();
+    }
+
+    function drawChart() {
+      const wrapper = document.getElementById('chart-wrapper');
+      const canvas = document.getElementById('candle-canvas');
+      if (!wrapper || !canvas || !state.candles.length || !state.indicators) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const width = wrapper.clientWidth, height = wrapper.clientHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      const count = Math.min(80, state.candles.length);
+      const startIdx = state.candles.length - count;
+      const visible = state.candles.slice(startIdx);
+      const ind = state.indicators, setup = state.tradeSetup;
+
+      const padLeft = 10, padRight = 68, padTop = 14, padBottom = 20;
+      const subH = Math.floor(height * 0.22);
+      const mainH = height - padTop - padBottom - subH - 12;
+      const plotW = width - padLeft - padRight;
+
+      let minP = Math.min(...visible.map(c => c.low));
+      let maxP = Math.max(...visible.map(c => c.high));
+      if (state.overlays.bb) {
+        for (let i = startIdx; i < state.candles.length; i++) {
+          if (ind.bb.upper[i]) maxP = Math.max(maxP, ind.bb.upper[i]);
+          if (ind.bb.lower[i]) minP = Math.min(minP, ind.bb.lower[i]);
+        }
+      }
+      if (state.overlays.levels && setup) {
+        maxP = Math.max(maxP, setup.tp1, setup.sl);
+        minP = Math.min(minP, setup.tp1, setup.sl);
+      }
+      const margin = (maxP - minP) * 0.08 || maxP * 0.01;
+      minP -= margin; maxP += margin;
+
+      const yOf = p => padTop + ((maxP - p) / (maxP - minP)) * mainH;
+      const stepX = plotW / count;
+      const xOf = i => padLeft + (i + 0.5) * stepX;
+
+      // Grid
+      ctx.strokeStyle = 'rgba(31, 45, 71, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'left';
+
+      for (let g = 0; g <= 4; g++) {
+        const y = padTop + (mainH / 4) * g;
+        const val = maxP - ((maxP - minP) / 4) * g;
+        ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(width - padRight, y); ctx.stroke();
+        ctx.fillText(formatPrice(val), width - padRight + 6, y + 3);
+      }
+
+      // Bollinger Bands
+      if (state.overlays.bb) {
+        ctx.beginPath();
+        let s = false;
+        for (let i = 0; i < count; i++) {
+          const v = ind.bb.upper[startIdx + i]; if (v === null) continue;
+          if (!s) { ctx.moveTo(xOf(i), yOf(v)); s = true; } else ctx.lineTo(xOf(i), yOf(v));
+        }
+        for (let i = count - 1; i >= 0; i--) {
+          const v = ind.bb.lower[startIdx + i]; if (v === null) continue;
+          ctx.lineTo(xOf(i), yOf(v));
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(99, 102, 241, 0.09)';
+        ctx.fill();
+      }
+
+      // S/R
+      if (state.overlays.sr && ind.sr) {
+        const drawSR = (p, lbl) => {
+          const y = yOf(p);
+          if (y < padTop || y > padTop + mainH) return;
+          ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(192, 132, 252, 0.7)';
+          ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(width - padRight, y); ctx.stroke(); ctx.restore();
+          ctx.fillStyle = '#c084fc'; ctx.fillText(lbl, padLeft + 4, y - 3);
+        };
+        drawSR(ind.sr.resistance, 'RES');
+        drawSR(ind.sr.support, 'SUP');
+      }
+
+      // Trade Levels
+      if (state.overlays.levels && setup) {
+        const drawLvl = (p, color, lbl) => {
+          const y = yOf(p);
+          if (y < padTop || y > padTop + mainH) return;
+          ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = color; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(width - padRight, y); ctx.stroke(); ctx.restore();
+          ctx.fillStyle = color; ctx.fillText(`${lbl} ${formatPrice(p)}`, width - padRight - 108, y - 3);
+        };
+        drawLvl(setup.sl, '#f43f5e', 'SL');
+        drawLvl(setup.tp1, '#10b981', 'TP1');
+      }
+
+      // Candlesticks
+      const cW = Math.max(2, stepX * 0.62);
+      for (let i = 0; i < count; i++) {
+        const c = visible[i], x = xOf(i);
+        const col = c.close >= c.open ? '#10b981' : '#f43f5e';
+        ctx.strokeStyle = col; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, yOf(c.high)); ctx.lineTo(x, yOf(c.low)); ctx.stroke();
+        ctx.fillStyle = col;
+        const top = Math.min(yOf(c.open), yOf(c.close));
+        const h = Math.max(1.5, Math.abs(yOf(c.close) - yOf(c.open)));
+        ctx.fillRect(x - cW / 2, top, cW, h);
+      }
+
+      // EMA 20 / 50
+      if (state.overlays.ema) {
+        const drawLine = (arr, col) => {
+          ctx.beginPath(); let s = false;
+          for (let i = 0; i < count; i++) {
+            const v = arr[startIdx + i]; if (v === null) continue;
+            if (!s) { ctx.moveTo(xOf(i), yOf(v)); s = true; } else ctx.lineTo(xOf(i), yOf(v));
+          }
+          ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
+        };
+        drawLine(ind.ema20, '#38bdf8');
+        drawLine(ind.ema50, '#f59e0b');
+      }
+
+      // Sub-panel
+      const subTop = padTop + mainH + 12;
+      ctx.strokeStyle = 'rgba(31, 45, 71, 0.8)';
+      ctx.beginPath(); ctx.moveTo(padLeft, subTop); ctx.lineTo(width - padRight, subTop); ctx.stroke();
+
+      if (state.subPanel === 'volume') {
+        const maxV = Math.max(...visible.map(c => c.volume)) || 1;
+        for (let i = 0; i < count; i++) {
+          const c = visible[i], bH = (c.volume / maxV) * (subH - 6);
+          ctx.fillStyle = c.close >= c.open ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.45)';
+          ctx.fillRect(xOf(i) - cW / 2, subTop + subH - bH, cW, bH);
+        }
+        ctx.fillStyle = '#64748b'; ctx.fillText('VOL', width - padRight + 6, subTop + 12);
+      } else {
+        const yRsi = r => subTop + ((100 - r) / 100) * subH;
+        ctx.save(); ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.4)'; ctx.beginPath(); ctx.moveTo(padLeft, yRsi(70)); ctx.lineTo(width - padRight, yRsi(70)); ctx.stroke();
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.4)'; ctx.beginPath(); ctx.moveTo(padLeft, yRsi(30)); ctx.lineTo(width - padRight, yRsi(30)); ctx.stroke();
+        ctx.restore();
+        ctx.beginPath(); let s = false;
+        for (let i = 0; i < count; i++) {
+          const r = ind.rsi[startIdx + i]; if (r === null) continue;
+          if (!s) { ctx.moveTo(xOf(i), yRsi(r)); s = true; } else ctx.lineTo(xOf(i), yRsi(r));
+        }
+        ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.fillText('70', width - padRight + 6, yRsi(70) + 3); ctx.fillText('30', width - padRight + 6, yRsi(30) + 3);
+      }
+
+      // Crosshair
+      if (state.hoverIndex >= 0 && state.hoverIndex < count) {
+        const c = visible[state.hoverIndex], x = xOf(state.hoverIndex), y = yOf(c.close);
+        ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+        ctx.beginPath(); ctx.moveTo(x, padTop); ctx.lineTo(x, height - padBottom); ctx.moveTo(padLeft, y); ctx.lineTo(width - padRight, y); ctx.stroke(); ctx.restore();
+
+        const rVal = ind.rsi[startIdx + state.hoverIndex];
+        document.getElementById('chart-hover-bar').innerHTML = `
+          <span class="num-ltr font-mono text-slate-300">${formatTime(c.time, state.interval)}</span>
+          <span class="num-ltr font-mono">O:<b class="text-white ms-1">${formatPrice(c.open)}</b></span>
+          <span class="num-ltr font-mono">H:<b class="text-emerald-400 ms-1">${formatPrice(c.high)}</b></span>
+          <span class="num-ltr font-mono">L:<b class="text-rose-400 ms-1">${formatPrice(c.low)}</b></span>
+          <span class="num-ltr font-mono">C:<b class="text-white ms-1">${formatPrice(c.close)}</b></span>
+          ${rVal !== null ? `<span class="num-ltr font-mono">RSI:<b class="text-purple-300 ms-1">${rVal.toFixed(1)}</b></span>` : ''}
+        `;
+      }
+    }
+
+    function initChartInteractions() {
+      const canvas = document.getElementById('candle-canvas');
+      const handleX = clientX => {
+        const rect = canvas.getBoundingClientRect();
+        const plotW = rect.width - 78;
+        const count = Math.min(80, state.candles.length);
+        const idx = Math.floor(((clientX - rect.left - 10) / plotW) * count);
+        if (idx >= 0 && idx < count) { state.hoverIndex = idx; drawChart(); }
+      };
+      canvas.addEventListener('mousemove', e => handleX(e.clientX));
+      canvas.addEventListener('mouseleave', () => {
+        state.hoverIndex = -1;
+        document.getElementById('chart-hover-bar').textContent = I18N[state.lang].hoverHint;
+        drawChart();
+      });
+      canvas.addEventListener('touchstart', e => { if (e.touches.length) handleX(e.touches[0].clientX); }, { passive: true });
+      canvas.addEventListener('touchmove', e => { if (e.touches.length) handleX(e.touches[0].clientX); }, { passive: true });
+      window.addEventListener('resize', () => drawChart());
+    }
+
+    // =========================================================================
+    // 10. BILINGUAL GEMINI AI STRATEGY ANALYST
+    // =========================================================================
+    async function generateAIAnalysis() {
+      const btn = document.getElementById('generate-ai-btn');
+      const out = document.getElementById('ai-output-container');
+      const ind = state.indicators, setup = state.tradeSetup, t24 = state.ticker24h;
+      const d = I18N[state.lang];
+      if (!ind || !setup || !t24) return;
+
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      out.innerHTML = `<div class="flex flex-col items-center justify-center py-10 gap-3 text-sky-400"><div class="w-7 h-7 border-2 border-sky-400 border-t-transparent rounded-full animate-spin"></div><span class="text-xs font-semibold">${d.aiLoading}</span></div>`;
+
+      const isCkb = state.lang === 'ckb';
+      const systemPrompt = isCkb
+        ? `تۆ شیکارکەرێکی باڵای بازاڕی کریپتۆیت. وەڵامەکەت بە کوردی سۆرانی ڕەوان، سروشتی و پرۆفیشناڵ بنووسە بە شێوەی HTMLی پاک (بە بەکارهێنانی <h4>, <p>, <ul>, <li>, <strong> و کڵاسەکانی Tailwind وەک text-white, text-emerald-400, text-rose-400, text-amber-400). هیچ markdown code fence مەنووسە. ئەم ٤ بەشە ڕێک بنووسە:
+1. دۆخی گشتی بازاڕ
+2. باشترین پۆزیشن و کاتی چوونەژوورەوە
+3. سیناریۆی بەرزبوونەوە و دابەزین
+4. ئاگاداری مەترسی`
+        : `You are a senior quantitative crypto technical analyst. Respond in clean HTML (using <h4>, <p>, <ul>, <li>, <strong> with Tailwind text color classes). Do NOT wrap in markdown fences. Include these 4 sections:
+1. Market Structure & Momentum
+2. Best Position & Entry Timing
+3. Bullish vs. Bearish Scenarios
+4. Risk Warning`;
+
+      const userQuery = `Analyze ${state.symbol} (${state.interval}):
+Price: $${formatPrice(t24.lastPrice)} (24h: ${t24.priceChangePercent.toFixed(2)}%)
+Composite Score: ${ind.score}/100 (${d.verdicts[ind.verdictKey]})
+Regime: ${d.regimes[ind.regimeKey]}
+EMA 20: $${formatPrice(ind.curEma20)} | EMA 50: $${formatPrice(ind.curEma50)}
+RSI(14): ${ind.curRsi.toFixed(1)} | MACD Hist: ${ind.curHist.toFixed(5)} | BB Width: ${ind.curBbWidth.toFixed(2)}%
+Support: $${formatPrice(ind.sr.support)} | Resistance: $${formatPrice(ind.sr.resistance)}
+Trade Setup: ${setup.direction} | Entry: $${formatPrice(setup.entry)} | SL: $${formatPrice(setup.sl)} | TP1: $${formatPrice(setup.tp1)} | TP2: $${formatPrice(setup.tp2)}`;
+
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      const payload = {
+        contents: [{ parts: [{ text: userQuery }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+      };
+
+      const delays = [1000, 2000, 4000];
+      let ok = false;
+      for (let i = 0; i <= delays.length; i++) {
+        try {
+          const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          if (!res.ok) throw new Error('API Error');
+          const data = await res.json();
+          const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!txt) throw new Error('Empty');
+          out.innerHTML = `<div class="space-y-3">${txt.replace(/^```html\s*/i, '').replace(/```$/i, '').trim()}</div>`;
+          out.dataset.hasResult = 'true';
+          ok = true;
+          break;
+        } catch (e) {
+          if (i < delays.length) await new Promise(r => setTimeout(r, delays[i]));
+        }
+      }
+
+      if (!ok) {
+        out.innerHTML = `<div class="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">${d.aiErr}</div>`;
+      }
+      btn.disabled = false;
+      btn.classList.remove('opacity-60');
+    }
+
+    // =========================================================================
+    // 11. TELEGRAM BRIDGE & PYTHON 24/7 BOT SCRIPT
+    // =========================================================================
+    function buildTelegramText() {
+      const ind = state.indicators, setup = state.tradeSetup, t24 = state.ticker24h;
+      if (!ind || !setup || !t24) return '...';
+
+      const langMode = document.getElementById('tg-lang-select').value;
+      const base = state.symbol.replace('USDT', '');
+      const emoji = setup.direction === 'LONG' ? '🟢' : '🔴';
+
+      const ckbBlock = `${emoji} سیگناڵی کوانت پەڵس: ${base}/USDT (${state.interval.toUpperCase()})
+━━━━━━━━━━━━━━━━━━━━
+📊 بڕیار: ${I18N.ckb.verdicts[ind.verdictKey]} (خاڵ: ${ind.score > 0 ? '+' : ''}${ind.score}/100)
+🧭 دۆخی بازاڕ: ${I18N.ckb.regimes[ind.regimeKey]}
+💵 نرخی زیندوو: $${formatPrice(t24.lastPrice)} (${t24.priceChangePercent >= 0 ? '+' : ''}${t24.priceChangePercent.toFixed(2)}%)
+
+🎯 پلانی مامەڵە (${setup.direction})
+• چوونەژوورەوە: $${formatPrice(setup.entry)}
+• وەستانی زیان (SL): $${formatPrice(setup.sl)}
+• ئامانجی ١ (TP1): $${formatPrice(setup.tp1)}
+• ئامانجی ٢ (TP2): $${formatPrice(setup.tp2)}
+
+📈 نیشاندەرەکان: RSI ${ind.curRsi.toFixed(1)} | پاڵپشتی $${formatPrice(ind.sr.support)} | بەرگری $${formatPrice(ind.sr.resistance)}
+⚠️ تەنها بۆ زانیارییە — مەترسی خۆت بپارێزە.`;
+
+      const enBlock = `${emoji} QUANTPULSE SIGNAL: ${base}/USDT (${state.interval.toUpperCase()})
+━━━━━━━━━━━━━━━━━━━━
+📊 Verdict: ${I18N.en.verdicts[ind.verdictKey]} (Score: ${ind.score > 0 ? '+' : ''}${ind.score}/100)
+🧭 Regime: ${I18N.en.regimes[ind.regimeKey]}
+💵 Live Price: $${formatPrice(t24.lastPrice)} (${t24.priceChangePercent >= 0 ? '+' : ''}${t24.priceChangePercent.toFixed(2)}%)
+
+🎯 TRADE PLAN (${setup.direction})
+• Entry: $${formatPrice(setup.entry)}
+• Stop-Loss: $${formatPrice(setup.sl)}
+• Target 1: $${formatPrice(setup.tp1)} (1.5R)
+• Target 2: $${formatPrice(setup.tp2)} (2.5R)
+
+📈 RSI(14): ${ind.curRsi.toFixed(1)} | Sup: $${formatPrice(ind.sr.support)} | Res: $${formatPrice(ind.sr.resistance)}
+⚠️ Informational only. Manage risk strictly.`;
+
+      if (langMode === 'ckb') return ckbBlock;
+      if (langMode === 'en') return enBlock;
+      return `${ckbBlock}\n\n${enBlock}`;
+    }
+
+    function updateTelegramPreview() {
+      const pre = document.getElementById('telegram-preview');
+      const mode = document.getElementById('tg-lang-select').value;
+      pre.dir = mode === 'en' ? 'ltr' : 'rtl';
+      pre.textContent = buildTelegramText();
+    }
+
+    function copyTelegramSignal() { copyTextToClipboard(buildTelegramText()); }
+
+    function saveTelegramCreds() {
+      const save = document.getElementById('tg-save-local').checked;
+      if (save) {
+        localStorage.setItem('qp_tg_token', document.getElementById('tg-bot-token').value.trim());
+        localStorage.setItem('qp_tg_chat', document.getElementById('tg-chat-id').value.trim());
+      } else {
+        localStorage.removeItem('qp_tg_token');
+        localStorage.removeItem('qp_tg_chat');
+      }
+    }
+
+    async function sendTelegramSignal() {
+      const token = document.getElementById('tg-bot-token').value.trim();
+      const chatId = document.getElementById('tg-chat-id').value.trim();
+      if (!token || !chatId) { showToast(I18N[state.lang].toasts.tgMissing, 'warn'); return; }
+      saveTelegramCreds();
+
+      const btn = document.getElementById('send-tg-btn');
+      btn.disabled = true; btn.classList.add('opacity-60');
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, text: buildTelegramText() }),
+        });
+        const data = await res.json();
+        if (data.ok) showToast(I18N[state.lang].toasts.tgSent, 'success');
+        else showToast(I18N[state.lang].toasts.tgErr + (data.description || 'Error'), 'error');
+      } catch (e) {
+        showToast(I18N[state.lang].toasts.tgErr + 'Network error', 'error');
+      } finally {
+        btn.disabled = false; btn.classList.remove('opacity-60');
+      }
+    }
+
+    const PYTHON_BOT_SCRIPT = `# QuantPulse | کوانت پەڵس — 24/7 Kurdish Sorani Telegram Crypto Bot
+# Install: pip install python-telegram-bot requests
+import os
+import requests
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
+
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
+BINANCE_BASE = "https://data-api.binance.vision/api/v3"
+
+def calc_ema(values, period):
+    k = 2 / (period + 1)
+    ema = sum(values[:period]) / period
+    for v in values[period:]:
+        ema = v * k + ema * (1 - k)
+    return ema
+
+def calc_rsi(closes, period=14):
+    gains, losses = 0.0, 0.0
+    for i in range(1, period + 1):
+        d = closes[i] - closes[i - 1]
+        if d >= 0: gains += d
+        else: losses -= d
+    ag, al = gains / period, losses / period
+    for i in range(period + 1, len(closes)):
+        d = closes[i] - closes[i - 1]
+        ag = (ag * (period - 1) + max(d, 0)) / period
+        al = (al * (period - 1) + max(-d, 0)) / period
+    return 100.0 if al == 0 else 100.0 - (100.0 / (1 + ag / al))
+
+def analyze_coin(symbol="BTCUSDT", interval="1h"):
+    k = requests.get(f"{BINANCE_BASE}/klines?symbol={symbol}&interval={interval}&limit=100", timeout=10).json()
+    closes = [float(c[4]) for c in k]
+    price = closes[-1]
+    ema20, ema50 = calc_ema(closes, 20), calc_ema(closes, 50)
+    rsi = calc_rsi(closes, 14)
+
+    score = 0
+    score += 35 if (ema20 > ema50 and price > ema20) else -35
+    score += 30 if rsi < 35 else (-30 if rsi > 65 else (10 if rsi > 50 else -10))
+
+    verdict = "کڕینی بەهێز 🟢" if score >= 45 else ("کڕین 🟢" if score >= 15 else ("فرۆشتنی بەهێز 🔴" if score <= -45 else ("فرۆشتن 🔴" if score <= -15 else "بێلایەن 🟡")))
+    sl = price * (0.98 if score >= 0 else 1.02)
+    tp1 = price * (1.03 if score >= 0 else 0.97)
+    tp2 = price * (1.05 if score >= 0 else 0.95)
+
+    return (
+        f"📊 شیکاری کوانت پەڵس: {symbol} ({interval})\\n"
+        f"━━━━━━━━━━━━━━━\\n"
+        f"💵 نرخ: \${price:,.4f}\\n"
+        f"🎯 بڕیار: {verdict} ({score:+d}/100)\\n"
+        f"📈 RSI(14): {rsi:.1f} | EMA20: \${ema20:,.2f}\\n"
+        f"🛑 وەستانی زیان (SL): \${sl:,.4f}\\n"
+        f"✅ ئامانج ١ (TP1): \${tp1:,.4f}\\n"
+        f"✅ ئامانج ٢ (TP2): \${tp2:,.4f}"
+    )
+
+async def cmd_shikar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    coin = (context.args[0].upper() if context.args else "BTC").replace("USDT", "") + "USDT"
+    try:
+        await update.message.reply_text(analyze_coin(coin, "1h"))
+    except Exception as e:
+        await update.message.reply_text(f"هەڵە لە هێنانی داتای {coin}: {e}")
+
+async def cmd_market(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    lines = ["🌐 پوختەی بازاڕی کریپتۆ (زیندوو):"]
+    for c in ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"]:
+        t = requests.get(f"{BINANCE_BASE}/ticker/24hr?symbol={c}", timeout=8).json()
+        lines.append(f"• {c.replace('USDT','')}: \${float(t['lastPrice']):,.2f} ({float(t['priceChangePercent']):+.2f}%)")
+    await update.message.reply_text("\\n".join(lines))
+
+if __name__ == "__main__":
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler(["shikar", "signal"], cmd_shikar))
+    app.add_handler(CommandHandler("market", cmd_market))
+    print("QuantPulse Kurdish Bot is running 24/7...")
+    app.run_polling()`;
+
+    function copyPythonBotCode() { copyTextToClipboard(PYTHON_BOT_SCRIPT); }
+
+    // =========================================================================
+    // 12. NAVIGATION & INITIALIZATION
+    // =========================================================================
+    function switchTab(tab) {
+      ['indicators', 'ai', 'telegram', 'botcode'].forEach(t => {
+        document.getElementById(`tab-panel-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.className = t === tab
+          ? 'px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-sky-400 text-sky-300 whitespace-nowrap transition flex items-center gap-1.5'
+          : 'px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition flex items-center gap-1.5';
+      });
+    }
+
+    function renderSelectors() {
+      document.getElementById('coin-buttons').innerHTML = QUICK_COINS.map(c => {
+        const pair = `${c}USDT`;
+        const active = state.symbol === pair;
+        return `<button onclick="selectSymbol('${pair}')" class="num-ltr px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold transition ${
+          active ? 'bg-sky-500 text-obsidian shadow-md shadow-sky-500/20' : 'bg-obsidian text-slate-400 border border-borderSubtle hover:text-white hover:border-slate-600'
+        }">${c}</button>`;
+      }).join('');
+
+      document.getElementById('timeframe-buttons').innerHTML = TIMEFRAMES.map(tf => {
+        const active = state.interval === tf;
+        return `<button onclick="selectTimeframe('${tf}')" class="num-ltr px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition ${
+          active ? 'bg-panelLight text-sky-300' : 'text-slate-400 hover:text-slate-200'
+        }">${tf.toUpperCase()}</button>`;
+      }).join('');
+    }
+
+    function selectSymbol(pair) {
+      state.symbol = pair.toUpperCase().endsWith('USDT') ? pair.toUpperCase() : pair.toUpperCase() + 'USDT';
+      state.manualDir = null;
+      document.getElementById('ai-output-container').dataset.hasResult = '';
+      renderSelectors();
+      fetchMarketData(false);
+    }
+
+    function selectTimeframe(tf) {
+      state.interval = tf;
+      renderSelectors();
+      fetchMarketData(false);
+    }
+
+    window.onload = function () {
+      // Load saved Telegram creds if any
+      const savedT = localStorage.getItem('qp_tg_token');
+      const savedC = localStorage.getItem('qp_tg_chat');
+      if (savedT || savedC) {
+        document.getElementById('tg-bot-token').value = savedT || '';
+        document.getElementById('tg-chat-id').value = savedC || '';
+        document.getElementById('tg-save-local').checked = true;
+      }
+
+      document.getElementById('python-bot-code').textContent = PYTHON_BOT_SCRIPT;
+      renderSelectors();
+      initChartInteractions();
+      setLanguage('ckb');
+
+      document.getElementById('custom-pair-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const input = document.getElementById('custom-pair-input');
+        const val = input.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!val) return;
+        selectSymbol(val);
+        input.value = '';
+      });
+
+      document.getElementById('auto-refresh-toggle').addEventListener('change', e => {
+        state.autoRefresh = e.target.checked;
+        document.getElementById('countdown-badge').textContent = state.autoRefresh ? `${state.countdown}s` : 'OFF';
+      });
+
+      fetchMarketData(false);
+
+      // 1-second tick for auto-refresh & candle close clock
+      state.timerId = setInterval(() => {
+        updateSessionAndCandleClock();
+        if (!state.autoRefresh) return;
+        state.countdown--;
+        if (state.countdown <= 0) {
+          state.countdown = 30;
+          fetchMarketData(false);
+        }
+        document.getElementById('countdown-badge').textContent = `${state.countdown}s`;
+      }, 1000);
+    };
+  </script>
+</body>
+</html>
